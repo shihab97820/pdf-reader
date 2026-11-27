@@ -112,8 +112,21 @@ class ReaderScreenState extends State<ReaderScreen> {
   }
 
   Future<void> organizePages() async {
-    final changed = await OrganizeScreen.open(context, [widget.path]);
-    if (changed && mounted) reload();
+    if (edit.dirty) {
+      AppController.instance.showMessage('Save or undo your edits first.');
+      return;
+    }
+    final bytes = await OrganizeScreen.open(context, [widget.path]);
+    if (bytes == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await _overwrite(bytes);
+      AppController.instance.showMessage('Saved.');
+    } catch (e) {
+      AppController.instance.showMessage('Could not replace the original file. Try "Save as copy". ($e)');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   void _changed() {
@@ -161,14 +174,24 @@ class ReaderScreenState extends State<ReaderScreen> {
     if (controller.isReady) controller.requestFocus();
   }
 
+  String _lastSearch = '';
+
   void _runSearch(String text) {
     final s = searcher;
     if (s == null) return;
-    if (text.trim().isEmpty) {
+    final q = text.trim();
+    _lastSearch = q;
+    if (q.isEmpty) {
       s.resetTextSearch();
-    } else {
-      s.startTextSearch(text.trim(), caseInsensitive: true, goToFirstMatch: true);
+      return;
     }
+    Pattern pattern = q;
+    // Bangla typed in Unicode also finds the same words written in Bijoy (SutonnyMJ) PDFs.
+    if (RegExp(r'[ঀ-৿]').hasMatch(q)) {
+      final b = unicodeToBijoy(q);
+      if (b != q) pattern = RegExp('${RegExp.escape(q)}|${RegExp.escape(b)}', caseSensitive: false);
+    }
+    s.startTextSearch(pattern, caseInsensitive: true, goToFirstMatch: true);
   }
 
   Future<void> goToPageDialog() async {
@@ -577,18 +600,30 @@ class ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
+  /// Replaces the original file. The viewer first switches to the new content in memory so the
+  /// file is not in use while it is being written.
   Future<void> _overwrite(Uint8List bytes) async {
     final file = File(widget.path);
+    searcher?.removeListener(_changed);
+    searcher?.dispose();
+    searcher = null;
+    setState(() {
+      _version++;
+      docRef = PdfDocumentRefData(bytes, sourceName: '${widget.path}#$_version');
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final tmp = File('${widget.path}.saving');
     try {
-      await file.writeAsBytes(bytes, flush: true);
+      await tmp.writeAsBytes(bytes, flush: true);
+      try {
+        await tmp.rename(widget.path);
+      } on FileSystemException {
+        await file.writeAsBytes(bytes, flush: true);
+        if (tmp.existsSync()) await tmp.delete();
+      }
     } on FileSystemException {
-      // The viewer may still hold the file: show the new content from memory, then retry.
-      setState(() {
-        _version++;
-        docRef = PdfDocumentRefData(bytes, sourceName: '${widget.path}#$_version');
-      });
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await file.writeAsBytes(bytes, flush: true);
+      if (tmp.existsSync()) await tmp.delete();
+      rethrow;
     }
     reload();
   }
@@ -802,7 +837,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                   border: InputBorder.none,
                 ),
                 onSubmitted: (v) {
-                  if (s != null && s.hasMatches && s.pattern == v.trim()) {
+                  if (s != null && s.hasMatches && _lastSearch == v.trim()) {
                     s.goToNextMatch();
                   } else {
                     _runSearch(v);

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -23,10 +22,9 @@ class OrganizeScreen extends StatefulWidget {
   final List<String> paths;
   String get path => paths.first;
 
-  /// Returns true if the original file was overwritten (the viewer should reload).
-  static Future<bool> open(BuildContext context, List<String> paths) async {
-    final r = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => OrganizeScreen(paths: paths)));
-    return r ?? false;
+  /// Returns the new PDF bytes when the user chose "Save (replace original)"; the caller writes them.
+  static Future<Uint8List?> open(BuildContext context, List<String> paths) {
+    return Navigator.of(context).push<Uint8List>(MaterialPageRoute(builder: (_) => OrganizeScreen(paths: paths)));
   }
 
   @override
@@ -176,19 +174,10 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
     setState(() => _busy = true);
     try {
       final bytes = await _build([for (final it in _items) it.page]);
-      // Close our copies of the file before writing over it.
-      for (final d in _docs) {
-        await d.dispose();
-      }
-      _docs.clear();
-      final tmp = File('${widget.path}.tmp');
-      await tmp.writeAsBytes(bytes, flush: true);
-      await File(widget.path).writeAsBytes(bytes, flush: true);
-      await tmp.delete();
-      if (mounted) Navigator.pop(context, true);
-      AppController.instance.showMessage('Saved.');
+      _changed = false;
+      if (mounted) Navigator.pop(context, bytes);
     } catch (_) {
-      AppController.instance.showMessage('Could not replace the original file. Try "Save as copy".');
+      AppController.instance.showMessage('Saving failed. Try "Save as copy".');
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -220,7 +209,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
         if (didPop) return;
         if (await _confirmDiscard() && context.mounted) {
           _changed = false;
-          Navigator.pop(context, false);
+          Navigator.pop(context);
         }
       },
       child: Scaffold(
