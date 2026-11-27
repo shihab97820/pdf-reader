@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'app_controller.dart';
 import 'screens/desktop_shell.dart';
@@ -19,23 +18,6 @@ Future<void> main(List<String> args) async {
   if (Platform.isWindows) {
     final primary = await SingleInstance.ensure(initialArg);
     if (!primary) exit(0);
-    await windowManager.ensureInitialized();
-    SingleInstance.onActivate = () async {
-      try {
-        if (await windowManager.isMinimized()) await windowManager.restore();
-        await windowManager.show();
-        await windowManager.focus();
-      } catch (_) {}
-    };
-    unawaited(
-      windowManager.waitUntilReadyToShow(
-        const WindowOptions(title: 'PDF Reader', minimumSize: Size(640, 480)),
-        () async {
-          await windowManager.show();
-          await windowManager.focus();
-        },
-      ),
-    );
   }
 
   await Store.instance.init();

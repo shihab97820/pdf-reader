@@ -11,7 +11,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app_controller.dart';
 import '../services/store.dart';
+import '../services/bijoy.dart';
 import '../widgets/grid_pages_layout.dart';
+import 'bijoy_screen.dart';
 
 /// Inverts colors for night reading.
 const _invertMatrix = <double>[
@@ -193,6 +195,42 @@ class ReaderScreenState extends State<ReaderScreen> {
       AppController.instance.showMessage('Text copied.');
     } catch (_) {
       AppController.instance.showMessage('Could not copy the text.');
+    }
+  }
+
+  /// Copies the selection converted from Bijoy (SutonnyMJ) to Unicode.
+  Future<void> copySelectedAsUnicode() async {
+    try {
+      final text = await controller.textSelectionDelegate.getSelectedText();
+      if (text.isEmpty) {
+        AppController.instance.showMessage('Select some text first (long-press or drag over the text).');
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: bijoyToUnicode(text)));
+      AppController.instance.showMessage('Text copied as Unicode.');
+    } catch (_) {
+      AppController.instance.showMessage('Could not copy the text.');
+    }
+  }
+
+  /// Shows the current page's text converted from Bijoy to Unicode.
+  Future<void> showBijoyPageText() async {
+    if (!controller.isReady) return;
+    try {
+      final pdfPage = controller.document.pages[page - 1];
+      final text = await pdfPage.loadStructuredText(ensureLoaded: true);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (c) => SizedBox(
+          height: MediaQuery.of(c).size.height * 0.8,
+          child: BijoyPageTextSheet(pageNumber: page, rawText: text.fullText),
+        ),
+      );
+    } catch (_) {
+      AppController.instance.showMessage('Could not read the text of this page.');
     }
   }
 
@@ -434,6 +472,10 @@ class ReaderScreenState extends State<ReaderScreen> {
                     store.setReadingMode(ReadingMode.singlePage);
                   case 'copy':
                     copySelectedText();
+                  case 'copyuni':
+                    copySelectedAsUnicode();
+                  case 'bijoy':
+                    showBijoyPageText();
                   case 'share':
                     share();
                   case 'print':
@@ -457,6 +499,8 @@ class ReaderScreenState extends State<ReaderScreen> {
                 ),
                 const PopupMenuDivider(),
                 const PopupMenuItem(value: 'copy', child: Text('Copy selected text')),
+                const PopupMenuItem(value: 'copyuni', child: Text('Copy selected as Unicode (Bijoy fix)')),
+                const PopupMenuItem(value: 'bijoy', child: Text('Fix Bijoy text on this page')),
                 const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'print', child: Text('Print')),
                 PopupMenuItem(value: 'star', child: Text(fav ? 'Remove star' : 'Star this file')),
@@ -554,8 +598,15 @@ class ReaderScreenState extends State<ReaderScreen> {
                   onSelected: (v) {
                     if (v == 'folder') showInFolder();
                     if (v == 'info') showInfo();
+                    if (v == 'copyuni') copySelectedAsUnicode();
+                    if (v == 'bijoy') showBijoyPageText();
+                    if (v == 'converter') BijoyScreen.open(context);
                   },
                   itemBuilder: (c) => const [
+                    PopupMenuItem(value: 'bijoy', child: Text('Fix Bijoy text on this page')),
+                    PopupMenuItem(value: 'copyuni', child: Text('Copy selected as Unicode (Bijoy fix)')),
+                    PopupMenuItem(value: 'converter', child: Text('Bijoy ↔ Unicode converter')),
+                    PopupMenuDivider(),
                     PopupMenuItem(value: 'folder', child: Text('Show in folder')),
                     PopupMenuItem(value: 'info', child: Text('File info')),
                   ],

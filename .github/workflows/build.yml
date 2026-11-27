@@ -75,7 +75,9 @@ jobs:
       - run: flutter --version
 
       - name: Generate platform files
-        run: flutter create --platforms=windows --org app.pdfreader --project-name pdf_reader .
+        run: |
+          flutter create --platforms=windows --org app.pdfreader --project-name pdf_reader .
+          python tool/patch_windows.py
 
       - run: flutter pub get
 
