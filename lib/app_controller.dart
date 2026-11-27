@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import 'office/office_screen.dart';
 import 'screens/reader_screen.dart';
 import 'services/doc_types.dart';
 import 'services/store.dart';
@@ -17,8 +18,11 @@ class OpenDoc {
   static int _next = 0;
   final int id;
   final String path;
-  final GlobalKey<ReaderScreenState> key = GlobalKey<ReaderScreenState>();
+  final GlobalKey key = GlobalKey();
   String get name => p.basename(path);
+  DocKind get kind => docKindOf(path);
+
+  Widget buildScreen() => kind == DocKind.pdf ? ReaderScreen(key: key, path: path) : OfficeScreen(key: key, path: path);
 }
 
 /// Opens documents. On the PC they become tabs; on the phone a new screen is pushed.
@@ -45,22 +49,8 @@ class AppController extends ChangeNotifier {
       return;
     }
     final kind = docKindOf(path);
-    if (kind != DocKind.pdf) {
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null) {
-        await showDialog<void>(
-          context: ctx,
-          builder: (c) => AlertDialog(
-            title: Text('${kind.label} files'),
-            content: Text(
-              kind == DocKind.other
-                  ? 'This file type is not supported.'
-                  : 'Viewing ${kind.label} files is coming in a later update. For now only PDF files can be opened.',
-            ),
-            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
-          ),
-        );
-      }
+    if (kind == DocKind.other) {
+      showMessage('This file type is not supported. PDF Reader opens PDF, DOCX, XLSX and PPTX files.');
       return;
     }
     Store.instance.addRecent(path, p.basename(path));
@@ -80,7 +70,7 @@ class AppController extends ChangeNotifier {
       // If the same file is already on top, do nothing; otherwise go back to home and open it.
       nav.popUntil((r) => r.isFirst);
       final doc = OpenDoc(path);
-      await nav.push(MaterialPageRoute<void>(builder: (_) => ReaderScreen(key: doc.key, path: path)));
+      await nav.push(MaterialPageRoute<void>(builder: (_) => doc.buildScreen()));
     }
   }
 

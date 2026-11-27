@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../services/file_actions.dart';
 import 'home_screen.dart';
+import '../office/office_screen.dart';
+import '../services/doc_types.dart';
 import 'reader_screen.dart';
 
 /// PC layout: a tab strip (Home + one tab per open file) and keyboard shortcuts.
@@ -42,7 +44,9 @@ class _DesktopShellState extends State<DesktopShell> {
     final kb = HardwareKeyboard.instance;
     if (!kb.isControlPressed) return false;
     final key = event.logicalKey;
-    final reader = app.activeDoc?.key.currentState;
+    final state = app.activeDoc?.key.currentState;
+    final reader = state is ReaderScreenState ? state : null;
+    final office = state is OfficeScreenState ? state : null;
     if (key == LogicalKeyboardKey.keyO) {
       pickAndOpenFiles();
       return true;
@@ -54,6 +58,29 @@ class _DesktopShellState extends State<DesktopShell> {
     if (key == LogicalKeyboardKey.keyW) {
       if (app.activeIndex > 0) _close(app.activeIndex - 1);
       return true;
+    }
+    if (office != null) {
+      if (key == LogicalKeyboardKey.keyF) {
+        office.openSearch();
+        return true;
+      }
+      if (key == LogicalKeyboardKey.keyP) {
+        office.printDoc();
+        return true;
+      }
+      if (key == LogicalKeyboardKey.keyS) {
+        office.saveCopy();
+        return true;
+      }
+      if (key == LogicalKeyboardKey.equal || key == LogicalKeyboardKey.numpadAdd) {
+        office.zoomIn();
+        return true;
+      }
+      if (key == LogicalKeyboardKey.minus || key == LogicalKeyboardKey.numpadSubtract) {
+        office.zoomOut();
+        return true;
+      }
+      return false;
     }
     if (reader == null) return false;
     if (key == LogicalKeyboardKey.keyF) {
@@ -96,7 +123,7 @@ class _DesktopShellState extends State<DesktopShell> {
     if (tabIndex < 0 || tabIndex >= app.tabs.length) return;
     final doc = app.tabs[tabIndex];
     final st = doc.key.currentState;
-    if (st != null && st.edit.dirty) {
+    if (st is ReaderScreenState && st.edit.dirty) {
       app.selectTab(tabIndex + 1);
       if (!await st.confirmClose()) return;
     }
@@ -128,7 +155,8 @@ class _DesktopShellState extends State<DesktopShell> {
                         for (var i = 0; i < app.tabs.length; i++)
                           _tab(
                             index: i + 1,
-                            icon: Icons.picture_as_pdf,
+                            icon: app.tabs[i].kind.icon,
+                            iconColor: app.tabs[i].kind.color,
                             label: app.tabs[i].name,
                             onClose: () => _close(i),
                           ),
@@ -149,7 +177,7 @@ class _DesktopShellState extends State<DesktopShell> {
               index: app.activeIndex,
               children: [
                 const HomeScreen(),
-                for (final doc in app.tabs) ReaderScreen(key: doc.key, path: doc.path),
+                for (final doc in app.tabs) doc.buildScreen(),
               ],
             ),
           ),
@@ -158,7 +186,7 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
-  Widget _tab({required int index, required IconData icon, required String label, VoidCallback? onClose}) {
+  Widget _tab({required int index, required IconData icon, required String label, VoidCallback? onClose, Color? iconColor}) {
     final scheme = Theme.of(context).colorScheme;
     final active = app.activeIndex == index;
     return Tooltip(
@@ -179,7 +207,7 @@ class _DesktopShellState extends State<DesktopShell> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: index == 0 ? null : const Color(0xFFD93025)),
+              Icon(icon, size: 16, color: iconColor),
               const SizedBox(width: 6),
               Flexible(child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1)),
               if (onClose != null)
