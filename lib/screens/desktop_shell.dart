@@ -52,7 +52,7 @@ class _DesktopShellState extends State<DesktopShell> {
       return true;
     }
     if (key == LogicalKeyboardKey.keyW) {
-      app.closeActiveTab();
+      if (app.activeIndex > 0) _close(app.activeIndex - 1);
       return true;
     }
     if (reader == null) return false;
@@ -65,7 +65,16 @@ class _DesktopShellState extends State<DesktopShell> {
       return true;
     }
     if (key == LogicalKeyboardKey.keyS) {
-      reader.saveCopy();
+      if (reader.edit.dirty) {
+        reader.saveEdits(asCopy: kb.isShiftPressed);
+      } else {
+        reader.saveCopy();
+      }
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyZ) {
+      if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) return false;
+      reader.edit.undo();
       return true;
     }
     if (key == LogicalKeyboardKey.keyG) {
@@ -81,6 +90,17 @@ class _DesktopShellState extends State<DesktopShell> {
       return true;
     }
     return false;
+  }
+
+  Future<void> _close(int tabIndex) async {
+    if (tabIndex < 0 || tabIndex >= app.tabs.length) return;
+    final doc = app.tabs[tabIndex];
+    final st = doc.key.currentState;
+    if (st != null && st.edit.dirty) {
+      app.selectTab(tabIndex + 1);
+      if (!await st.confirmClose()) return;
+    }
+    app.closeTab(app.tabs.indexOf(doc));
   }
 
   @override
@@ -110,7 +130,7 @@ class _DesktopShellState extends State<DesktopShell> {
                             index: i + 1,
                             icon: Icons.picture_as_pdf,
                             label: app.tabs[i].name,
-                            onClose: () => app.closeTab(i),
+                            onClose: () => _close(i),
                           ),
                       ],
                     ),

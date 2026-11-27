@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import 'app_controller.dart';
 import 'screens/desktop_shell.dart';
@@ -20,6 +21,7 @@ Future<void> main(List<String> args) async {
     if (!primary) exit(0);
   }
 
+  await pdfrxFlutterInitialize();
   await Store.instance.init();
   PlatformBridge.init();
 

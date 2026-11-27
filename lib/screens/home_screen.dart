@@ -12,6 +12,7 @@ import '../services/file_actions.dart';
 import '../services/platform_bridge.dart';
 import '../services/store.dart';
 import 'bijoy_screen.dart';
+import 'organize_screen.dart';
 
 enum HomeSection { recent, starred, device }
 
@@ -110,6 +111,21 @@ class _HomeScreenState extends State<HomeScreen> {
       AppController.instance.showMessage('Scanning failed.');
     } finally {
       if (mounted) setState(() => scanning = false);
+    }
+  }
+
+  Future<void> _merge() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        dialogTitle: 'Choose the PDFs to merge',
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      final paths = [for (final f in files) if (f.path != null) f.path!];
+      if (paths.isEmpty || !mounted) return;
+      await OrganizeScreen.open(context, paths);
+    } catch (_) {
+      AppController.instance.showMessage('Could not open the files.');
     }
   }
 
@@ -261,6 +277,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onSelected: (v) {
         if (v == 'clear') store.clearRecents();
         if (v == 'bijoy') BijoyScreen.open(context);
+        if (v == 'merge') _merge();
         if (v == 'about') {
           showAboutDialog(
             context: context,
@@ -270,6 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       },
       itemBuilder: (c) => const [
+        PopupMenuItem(value: 'merge', child: Text('Merge PDFs')),
         PopupMenuItem(value: 'bijoy', child: Text('Bijoy ↔ Unicode converter')),
         PopupMenuItem(value: 'clear', child: Text('Clear recent list')),
         PopupMenuItem(value: 'about', child: Text('About')),

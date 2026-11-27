@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +11,18 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../app_controller.dart';
+import '../editing/annotation.dart';
+import '../editing/edit_controller.dart';
+import '../editing/edit_overlay.dart';
+import '../editing/pdf_writer.dart';
+import '../editing/replace_text_dialog.dart';
+import '../editing/signature_pad.dart';
+import '../editing/text_render.dart';
 import '../services/store.dart';
 import '../services/bijoy.dart';
 import '../widgets/grid_pages_layout.dart';
 import 'bijoy_screen.dart';
+import 'organize_screen.dart';
 
 /// Inverts colors for night reading.
 const _invertMatrix = <double>[
@@ -34,8 +43,13 @@ class ReaderScreen extends StatefulWidget {
 class ReaderScreenState extends State<ReaderScreen> {
   final store = Store.instance;
   final controller = PdfViewerController();
-  late final PdfDocumentRef docRef;
+  late PdfDocumentRef docRef;
+  int _version = 0;
   PdfTextSearcher? searcher;
+  final edit = EditController();
+  String? _knownPassword;
+  bool _usedKnownPassword = false;
+  bool _saving = false;
 
   bool searchOpen = false;
   final searchController = TextEditingController();
@@ -52,18 +66,54 @@ class ReaderScreenState extends State<ReaderScreen> {
     super.initState();
     initialPage = store.lastPage(widget.path) ?? 1;
     page = initialPage;
-    docRef = PdfDocumentRefFile(widget.path, passwordProvider: _askPassword);
+    docRef = _makeRef();
     store.addListener(_changed);
+    edit.addListener(_editChanged);
+  }
+
+  (bool, bool, bool)? _lastEditState;
+  void _editChanged() {
+    // Rebuild only when something the screen shows changes (painting is handled by the overlay).
+    final st = (edit.active, edit.active && edit.tool.usesDrag, edit.dirty);
+    if (st != _lastEditState) {
+      _lastEditState = st;
+      if (mounted) setState(() {});
+    }
   }
 
   @override
   void dispose() {
     store.removeListener(_changed);
+    edit.removeListener(_editChanged);
+    edit.dispose();
     searcher?.removeListener(_changed);
     searcher?.dispose();
     searchController.dispose();
     searchFocus.dispose();
     super.dispose();
+  }
+
+  PdfDocumentRef _makeRef() => PdfDocumentRefFile(
+    widget.path,
+    passwordProvider: _askPassword,
+    key: PdfDocumentRefKey(widget.path, [_version]),
+  );
+
+  /// Re-opens the file after it was changed on disk (e.g. after organizing pages).
+  void reload() {
+    searcher?.removeListener(_changed);
+    searcher?.dispose();
+    searcher = null;
+    _usedKnownPassword = false;
+    setState(() {
+      _version++;
+      docRef = _makeRef();
+    });
+  }
+
+  Future<void> organizePages() async {
+    final changed = await OrganizeScreen.open(context, [widget.path]);
+    if (changed && mounted) reload();
   }
 
   void _changed() {
@@ -72,6 +122,10 @@ class ReaderScreenState extends State<ReaderScreen> {
 
   Future<String?> _askPassword() async {
     final c = TextEditingController();
+    if (_knownPassword != null && !_usedKnownPassword) {
+      _usedKnownPassword = true;
+      return _knownPassword;
+    }
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
@@ -90,6 +144,7 @@ class ReaderScreenState extends State<ReaderScreen> {
         ],
       ),
     );
+    if (result != null) _knownPassword = result;
     return result;
   }
 
@@ -256,6 +311,288 @@ class ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
+  // ------------------------------------------------------------------ editing
+
+  void startEditing() {
+    if (!controller.isReady) return;
+    if (searchOpen) closeSearch();
+    edit.setActive(true);
+  }
+
+  Future<void> finishEditing() async {
+    if (edit.dirty) {
+      final r = await _askSaveChanges();
+      if (r == null) return;
+      if (r) {
+        final ok = await saveEdits(asCopy: false);
+        if (!ok) return;
+      } else {
+        edit.clear();
+      }
+    }
+    edit.setActive(false);
+  }
+
+  /// null = cancel, true = save, false = discard.
+  Future<bool?> _askSaveChanges() {
+    return showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Save your changes?'),
+        content: Text('You have unsaved edits in "$name".'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Discard')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+        ],
+      ),
+    );
+  }
+
+  /// Called before closing this document. Returns false to keep it open.
+  Future<bool> confirmClose() async {
+    if (!edit.dirty) return true;
+    final r = await _askSaveChanges();
+    if (r == null) return false;
+    if (r) return saveEdits(asCopy: false);
+    edit.clear();
+    return true;
+  }
+
+  PdfPage? _pdfPage(int n) {
+    if (!controller.isReady) return null;
+    final pages = controller.document.pages;
+    if (n < 1 || n > pages.length) return null;
+    return pages[n - 1];
+  }
+
+  /// Highlight / underline / strike out the selected text.
+  Future<void> markSelection(AnnotType type) async {
+    if (!controller.isReady) return;
+    List<PdfPageTextRange> ranges;
+    try {
+      ranges = await controller.textSelectionDelegate.getSelectedTextRanges();
+    } catch (_) {
+      ranges = const [];
+    }
+    if (ranges.isEmpty) {
+      AppController.instance.showMessage(
+        isDesktop
+            ? 'First select text with the mouse, then press this button.'
+            : 'First long-press and select text, then press this button.',
+      );
+      return;
+    }
+    final out = <Annot>[];
+    for (final r in ranges) {
+      final pg = _pdfPage(r.pageNumber);
+      if (pg == null) continue;
+      final rects = <Rect>[
+        for (final f in r.enumerateFragmentBoundingRects()) f.bounds.toRect(page: pg, scaledPageSize: const Size(1, 1)),
+      ];
+      final merged = _mergeLines(rects);
+      if (merged.isEmpty) continue;
+      out.add(Annot(
+        type: type,
+        page: r.pageNumber,
+        color: type == AnnotType.highlight ? edit.markColor : edit.lineColor,
+        rects: merged,
+      ));
+    }
+    edit.add(out);
+    await controller.textSelectionDelegate.clearTextSelection();
+  }
+
+  static List<Rect> _mergeLines(List<Rect> rects) {
+    final list = rects.where((r) => r.width > 0 && r.height > 0).toList()
+      ..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
+    final out = <Rect>[];
+    for (final r in list) {
+      if (out.isNotEmpty) {
+        final last = out.last;
+        final overlap = (r.bottom < last.bottom ? r.bottom : last.bottom) - (r.top > last.top ? r.top : last.top);
+        final minH = r.height < last.height ? r.height : last.height;
+        if (overlap > minH * 0.5) {
+          out[out.length - 1] = last.expandToInclude(r);
+          continue;
+        }
+      }
+      out.add(r);
+    }
+    return out;
+  }
+
+  Future<void> addNote(PdfPage pg, Offset at) async {
+    final c = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add note'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLines: 5,
+          minLines: 2,
+          decoration: const InputDecoration(hintText: 'Write your note (English or Bangla)', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Add')),
+        ],
+      ),
+    );
+    if (text == null || text.trim().isEmpty) return;
+    final (png, sizePt) = await renderTextPng(
+      text: text.trim(),
+      fontSizePt: 9,
+      color: Colors.black,
+      font: ReplaceFont.sans,
+      background: const Color(0xFFFFF59D),
+      maxWidthPt: 170,
+      paddingPt: 5,
+    );
+    final img = await decodePng(png);
+    final w = sizePt.width / pg.width, h = sizePt.height / pg.height;
+    final left = at.dx.clamp(0.0, (1 - w).clamp(0.0, 1.0));
+    final top = at.dy.clamp(0.0, (1 - h).clamp(0.0, 1.0));
+    edit.add([
+      Annot(
+        type: AnnotType.note,
+        page: pg.pageNumber,
+        box: Rect.fromLTWH(left, top, w, h),
+        text: text.trim(),
+        png: png,
+        image: img,
+      ),
+    ]);
+  }
+
+  Future<void> pickSignatureTool() async {
+    final png = await pickSignature(context);
+    if (png == null) return;
+    edit.signaturePng = png;
+    edit.signatureImage = await decodePng(png);
+    edit.setTool(EditTool.signature);
+    AppController.instance.showMessage('Tap on the page where the signature should go. Use "Select" to move or resize it.');
+  }
+
+  void placeSignature(PdfPage pg, Offset at) {
+    final png = edit.signaturePng, img = edit.signatureImage;
+    if (png == null || img == null) return;
+    const w = 0.28;
+    final h = w * (img.height / img.width) * (pg.width / pg.height);
+    final a = Annot(
+      type: AnnotType.image,
+      page: pg.pageNumber,
+      box: Rect.fromLTWH((at.dx - w / 2).clamp(0.0, 1 - w), (at.dy - h / 2).clamp(0.0, (1 - h).clamp(0.0, 1.0)), w, h),
+      png: png,
+      image: img,
+    );
+    edit.add([a]);
+    edit.setTool(EditTool.select);
+    edit.select(a);
+  }
+
+  /// "Edit text": cover old text with white and put new text on top.
+  Future<void> replaceText(PdfPage pg, Rect box) async {
+    var oldText = '';
+    var sizePt = box.height * pg.height * 0.8;
+    try {
+      final t = await pg.loadStructuredText(ensureLoaded: true);
+      final buf = StringBuffer();
+      final heights = <double>[];
+      for (var i = 0; i < t.fullText.length && i < t.charRects.length; i++) {
+        final r = t.charRects[i].toRect(page: pg, scaledPageSize: const Size(1, 1));
+        if (box.contains(r.center)) {
+          buf.write(t.fullText[i]);
+          if (r.height > 0) heights.add(r.height * pg.height);
+        }
+      }
+      oldText = buf.toString().trim();
+      if (looksLikeBijoy(oldText)) oldText = bijoyToUnicode(oldText);
+      if (heights.isNotEmpty) {
+        heights.sort();
+        sizePt = heights[heights.length ~/ 2] / 0.72;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    final result = await showDialog<ReplaceResult>(
+      context: context,
+      builder: (c) => ReplaceTextDialog(initialText: oldText, initialSize: sizePt.clamp(4.0, 72.0)),
+    );
+    if (result == null || result.text.isEmpty) return;
+    final (png, sz) = await renderTextPng(
+      text: result.text,
+      fontSizePt: result.size,
+      color: result.color,
+      font: result.font,
+      bold: result.bold,
+      italic: result.italic,
+      maxWidthPt: 3000,
+    );
+    final img = await decodePng(png);
+    final w = sz.width / pg.width, h = sz.height / pg.height;
+    final top = box.center.dy - h / 2;
+    edit.add([
+      Annot(type: AnnotType.image, page: pg.pageNumber, box: box.inflate(0.002), whiteout: true),
+      Annot(type: AnnotType.image, page: pg.pageNumber, box: Rect.fromLTWH(box.left, top, w, h), png: png, image: img),
+    ]);
+  }
+
+  /// Writes the edits into the PDF. Returns true when saved.
+  Future<bool> saveEdits({required bool asCopy}) async {
+    if (_saving) return false;
+    if (!edit.dirty) {
+      if (asCopy) await saveCopy();
+      return true;
+    }
+    setState(() => _saving = true);
+    try {
+      final bytes = await writeAnnotations(widget.path, edit.annots.toList(), passwordProvider: () => _knownPassword);
+      if (asCopy) {
+        final uri = await FilePicker.saveFile(
+          dialogTitle: 'Save as copy',
+          fileName: '${p.basenameWithoutExtension(widget.path)} (edited).pdf',
+          mimeType: 'application/pdf',
+          bytes: bytes,
+        );
+        if (uri == null) return false;
+        edit.clear();
+        AppController.instance.showMessage('Copy saved. The original file was not changed.');
+        if (uri.scheme == 'file') {
+          final path = uri.toFilePath();
+          if (File(path).existsSync()) unawaited(AppController.instance.open(path));
+        }
+        return true;
+      }
+      await _overwrite(bytes);
+      edit.clear();
+      AppController.instance.showMessage('Saved.');
+      return true;
+    } catch (e) {
+      AppController.instance.showMessage('Saving failed. Try "Save copy". ($e)');
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _overwrite(Uint8List bytes) async {
+    final file = File(widget.path);
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+    } on FileSystemException {
+      // The viewer may still hold the file: show the new content from memory, then retry.
+      setState(() {
+        _version++;
+        docRef = PdfDocumentRefData(bytes, sourceName: '${widget.path}#$_version');
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      await file.writeAsBytes(bytes, flush: true);
+    }
+    reload();
+  }
+
   // ------------------------------------------------------------------ viewer
 
   PdfPageLayoutStrategy get _layout {
@@ -272,6 +609,7 @@ class ReaderScreenState extends State<ReaderScreen> {
     final single = store.readingMode == ReadingMode.singlePage;
     Widget viewer = PdfViewer(
       docRef,
+      key: ValueKey(_version),
       controller: controller,
       initialPageNumber: initialPage,
       params: PdfViewerParams(
@@ -279,6 +617,16 @@ class ReaderScreenState extends State<ReaderScreen> {
         paging: single ? const PdfPaging() : null,
         backgroundColor: night ? const Color(0xFFBDBDBD) : const Color(0xFFE0E0E0),
         textSelectionParams: PdfTextSelectionParams(),
+        panEnabled: !(edit.active && edit.tool.usesDrag),
+        pageOverlaysBuilder: (context, pageRect, pdfPage) => [
+          EditPageOverlay(
+            edit: edit,
+            page: pdfPage,
+            onNote: addNote,
+            onTextBox: replaceText,
+            onSignature: placeSignature,
+          ),
+        ],
         keyHandlerParams: const PdfViewerKeyHandlerParams(autofocus: true),
         sizeDelegateProvider: PdfViewerSizeDelegateProviderLegacy(maxScale: 10),
         pagePaintCallbacks: [if (searcher != null) searcher!.pageTextMatchPaintCallback],
@@ -320,6 +668,43 @@ class ReaderScreenState extends State<ReaderScreen> {
       viewer = ColorFiltered(colorFilter: const ColorFilter.matrix(_invertMatrix), child: viewer);
     }
     return viewer;
+  }
+
+  Widget _viewerWithBusy() {
+    return Stack(
+      children: [
+        Positioned.fill(child: _viewer()),
+        if (_saving)
+          const Positioned.fill(
+            child: ColoredBox(
+              color: Color(0x66000000),
+              child: Center(
+                child: Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [CircularProgressIndicator(), SizedBox(width: 16), Text('Saving…')],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _editToolbar({bool compact = false}) {
+    return EditToolbar(
+      edit: edit,
+      compact: compact,
+      onMark: markSelection,
+      onPickSignature: pickSignatureTool,
+      onSave: () => saveEdits(asCopy: false),
+      onSaveCopy: () => saveEdits(asCopy: true),
+      onDone: finishEditing,
+    );
   }
 
   Widget _thumbnails({required bool grid, VoidCallback? onPicked}) {
@@ -454,14 +839,24 @@ class ReaderScreenState extends State<ReaderScreen> {
   Widget _buildMobile(BuildContext context) {
     final fav = store.isFavorite(widget.path);
     return PopScope(
-      canPop: !searchOpen,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && searchOpen) closeSearch();
+      canPop: !searchOpen && !edit.active && !edit.dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (searchOpen) {
+          closeSearch();
+        } else if (edit.active && !edit.dirty) {
+          edit.setActive(false);
+        } else if (await confirmClose() && context.mounted) {
+          edit.setActive(false);
+          Navigator.of(context).pop();
+        }
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
           actions: [
+            if (!edit.active)
+              IconButton(tooltip: 'Edit (highlight, draw, sign...)', icon: const Icon(Icons.edit), onPressed: startEditing),
             PopupMenuButton<String>(
               tooltip: 'More',
               onSelected: (v) {
@@ -482,6 +877,8 @@ class ReaderScreenState extends State<ReaderScreen> {
                     printDoc();
                   case 'star':
                     store.toggleFavorite(widget.path);
+                  case 'organize':
+                    organizePages();
                   case 'info':
                     showInfo();
                 }
@@ -504,6 +901,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                 const PopupMenuItem(value: 'share', child: Text('Share')),
                 const PopupMenuItem(value: 'print', child: Text('Print')),
                 PopupMenuItem(value: 'star', child: Text(fav ? 'Remove star' : 'Star this file')),
+                const PopupMenuItem(value: 'organize', child: Text('Organize pages')),
                 const PopupMenuItem(value: 'info', child: Text('File info')),
               ],
             ),
@@ -512,10 +910,12 @@ class ReaderScreenState extends State<ReaderScreen> {
         body: Column(
           children: [
             if (searchOpen) _searchBar(),
-            Expanded(child: _viewer()),
+            Expanded(child: _viewerWithBusy()),
           ],
         ),
-        bottomNavigationBar: BottomAppBar(
+        bottomNavigationBar: edit.active
+            ? SafeArea(child: _editToolbar(compact: true))
+            : BottomAppBar(
           height: 64,
           padding: EdgeInsets.zero,
           child: Row(
@@ -584,6 +984,12 @@ class ReaderScreenState extends State<ReaderScreen> {
                   onPressed: () => store.setNightMode(!store.nightMode),
                 ),
                 const Spacer(),
+                FilledButton.tonalIcon(
+                  onPressed: edit.active ? finishEditing : startEditing,
+                  icon: Icon(edit.active ? Icons.check : Icons.edit),
+                  label: Text(edit.active ? 'Done editing' : 'Edit'),
+                ),
+                const SizedBox(width: 4),
                 IconButton(tooltip: 'Search (Ctrl+F)', icon: const Icon(Icons.search), onPressed: openSearch),
                 IconButton(tooltip: 'Copy selected text', icon: const Icon(Icons.copy), onPressed: copySelectedText),
                 IconButton(tooltip: 'Print (Ctrl+P)', icon: const Icon(Icons.print), onPressed: printDoc),
@@ -598,6 +1004,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                   onSelected: (v) {
                     if (v == 'folder') showInFolder();
                     if (v == 'info') showInfo();
+                    if (v == 'organize') organizePages();
                     if (v == 'copyuni') copySelectedAsUnicode();
                     if (v == 'bijoy') showBijoyPageText();
                     if (v == 'converter') BijoyScreen.open(context);
@@ -607,6 +1014,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                     PopupMenuItem(value: 'copyuni', child: Text('Copy selected as Unicode (Bijoy fix)')),
                     PopupMenuItem(value: 'converter', child: Text('Bijoy ↔ Unicode converter')),
                     PopupMenuDivider(),
+                    PopupMenuItem(value: 'organize', child: Text('Organize pages (rotate, delete, move, merge, extract)')),
                     PopupMenuItem(value: 'folder', child: Text('Show in folder')),
                     PopupMenuItem(value: 'info', child: Text('File info')),
                   ],
@@ -617,6 +1025,7 @@ class ReaderScreenState extends State<ReaderScreen> {
           ),
         ),
         if (searchOpen) _searchBar(),
+        if (edit.active) _editToolbar(),
         Expanded(
           child: Row(
             children: [
@@ -627,7 +1036,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                   child: _thumbnails(grid: false),
                 ),
               if (sidebarOpen) VerticalDivider(width: 1, color: scheme.outlineVariant),
-              Expanded(child: _viewer()),
+              Expanded(child: _viewerWithBusy()),
             ],
           ),
         ),
