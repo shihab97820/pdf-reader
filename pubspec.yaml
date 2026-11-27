@@ -1,0 +1,30 @@
+name: pdf_reader
+description: "PDF Reader - a personal, fully offline document reader."
+publish_to: 'none'
+
+# The build number/name are overridden by GitHub Actions on every build.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  pdfrx: ^3.2.0
+  file_picker: ^13.4.1
+  share_plus: ^13.3.1
+  printing: ^5.15.1
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  window_manager: ^0.7.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

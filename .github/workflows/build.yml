@@ -1,0 +1,134 @@
+name: Build
+
+# Runs on every push to "main" (and manually from the Actions tab).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+
+      - name: Generate platform files
+        run: flutter create --platforms=android --org app.pdfreader --project-name pdf_reader .
+
+      - name: Set up signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.p12
+            python3 tool/patch_android.py
+          else
+            echo "No signing key secret - using debug signing"
+          fi
+
+      - run: flutter pub get
+
+      - name: Build APK
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+
+      - run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/PDF-Reader-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+
+  windows:
+    name: Windows (portable + installer)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+
+      - name: Generate platform files
+        run: flutter create --platforms=windows --org app.pdfreader --project-name pdf_reader .
+
+      - run: flutter pub get
+
+      - name: Build Windows app
+        run: flutter build windows --release --build-name=${{ env.APP_VERSION }} --build-number=${{ github.run_number }}
+
+      - name: Make portable ZIP
+        shell: pwsh
+        run: |
+          $rel = "build\windows\x64\runner\Release"
+          # Visual C++ runtime files, so the app also runs on PCs that don't have them installed.
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+            if (Test-Path "C:\Windows\System32\$d") { Copy-Item "C:\Windows\System32\$d" $rel -Force }
+          }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          New-Item -ItemType Directory -Force "portable\PDF Reader" | Out-Null
+          Copy-Item "$rel\*" "portable\PDF Reader" -Recurse -Force
+          Compress-Archive -Path "portable\PDF Reader" -DestinationPath "dist\PDF-Reader-Windows-Portable.zip"
+
+      - name: Make installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          }
+          & $iscc.FullName "/DMyAppVersion=${{ env.APP_VERSION }}" installer\setup.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  release:
+    name: Publish release
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: PDF Reader ${{ env.APP_VERSION }}
+          body: |
+            **Downloads**
+            - `PDF-Reader-Android.apk` – Android phone/tablet
+            - `PDF-Reader-Windows-Setup.exe` – Windows installer (Start menu icon + double-click to open files)
+            - `PDF-Reader-Windows-Portable.zip` – Windows portable (unzip and run `pdf_reader.exe`, no install)
+          files: out/*

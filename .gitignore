@@ -1,0 +1,39 @@
+# Signing key - NEVER upload (kept as a GitHub secret instead)
+keys/
+*.p12
+*.jks
+*.keystore
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+dist/
+portable/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+
+# Generated platform folders (created fresh by GitHub Actions)
+android/*
+!android/app/
+android/app/*
+!android/app/src/
+android/app/src/*
+!android/app/src/main/
+android/app/src/main/*
+!android/app/src/main/AndroidManifest.xml
+!android/app/src/main/kotlin/
+windows/
+linux/
+macos/
+ios/
+web/
+test/widget_test.dart
+
+# IDE
+.idea/
+.vscode/
+*.iml
