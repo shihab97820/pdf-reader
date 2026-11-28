@@ -1,17 +1,18 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'office/office_screen.dart';
 import 'screens/reader_screen.dart';
+import 'services/doc_source.dart';
 import 'services/doc_types.dart';
+import 'services/platform_info.dart';
+
+export 'services/platform_info.dart' show isDesktop, isWeb, isAndroid, isWindows, showInExplorer;
 import 'services/store.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
-bool get isDesktop => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
 class OpenDoc {
   OpenDoc(this.path) : id = _next++;
@@ -44,7 +45,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> open(String path) async {
-    if (!File(path).existsSync()) {
+    if (!DocSource.exists(path)) {
       showMessage('This file could not be found. It may have been moved or deleted.');
       return;
     }
@@ -53,7 +54,7 @@ class AppController extends ChangeNotifier {
       showMessage('This file type is not supported. PDF Reader opens PDF, DOCX, XLSX and PPTX files.');
       return;
     }
-    Store.instance.addRecent(path, p.basename(path));
+    if (!isWeb) Store.instance.addRecent(path, p.basename(path));
 
     if (isDesktop) {
       final existing = tabs.indexWhere((t) => t.path == path);

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 
 import '../app_controller.dart';
+import '../services/doc_source.dart';
 
 class _PageItem {
   _PageItem(this.page) : id = _next++;
@@ -57,7 +58,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
   Future<void> _load() async {
     try {
       for (final path in widget.paths) {
-        final doc = await PdfDocument.openFile(path);
+        final doc = await DocSource.openPdf(path);
         _docs.add(doc);
         _items.addAll(doc.pages.map(_PageItem.new));
       }
@@ -107,9 +108,9 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
       if (files.isEmpty) return;
       setState(() => _busy = true);
       for (final f in files) {
-        final path = f.path;
-        if (path == null) continue;
-        final doc = await PdfDocument.openFile(path);
+        final doc = isWeb || f.path == null
+            ? await PdfDocument.openData(await f.readAsBytes(), sourceName: 'add-${f.name}-${DateTime.now().microsecondsSinceEpoch}')
+            : await PdfDocument.openFile(f.path!);
         _docs.add(doc);
         _items.addAll(doc.pages.map(_PageItem.new));
       }
@@ -240,7 +241,7 @@ class _OrganizeScreenState extends State<OrganizeScreen> {
               },
               itemBuilder: (c) => [
                 const PopupMenuItem(value: 'copy', child: Text('Save as copy')),
-                if (widget.paths.length == 1)
+                if (widget.paths.length == 1 && !isWeb)
                   const PopupMenuItem(value: 'save', child: Text('Save (replace original)')),
               ],
             ),

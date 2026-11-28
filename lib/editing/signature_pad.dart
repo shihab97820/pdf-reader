@@ -2,12 +2,16 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 /// Saved signatures live in the app's private folder (never uploaded anywhere).
 class SignatureStore {
+  static final List<Uint8List> _webSigs = [];
+  static List<Uint8List> get webSignatures => _webSigs;
+
   static Future<Directory> _dir() async {
     final base = await getApplicationSupportDirectory();
     final d = Directory(p.join(base.path, 'signatures'));
@@ -16,17 +20,21 @@ class SignatureStore {
   }
 
   static Future<List<File>> list() async {
+    if (kIsWeb) return [];
     final d = await _dir();
     final files = d.listSync().whereType<File>().where((f) => f.path.endsWith('.png')).toList()
       ..sort((a, b) => b.path.compareTo(a.path));
     return files;
   }
 
-  static Future<File> save(Uint8List png) async {
+  static Future<void> save(Uint8List png) async {
+    if (kIsWeb) {
+      _webSigs.add(png);
+      return;
+    }
     final d = await _dir();
     final f = File(p.join(d.path, 'sig_${DateTime.now().millisecondsSinceEpoch}.png'));
     await f.writeAsBytes(png);
-    return f;
   }
 }
 

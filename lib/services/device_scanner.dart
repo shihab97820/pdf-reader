@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'doc_types.dart';
@@ -8,6 +8,7 @@ import 'doc_types.dart';
 /// Finds every PDF / DOCX / XLSX / PPTX on the phone or PC (runs in the background).
 class DeviceScanner {
   static List<String> defaultRoots() {
+    if (kIsWeb) return [];
     if (Platform.isAndroid) {
       return ['/storage/emulated/0'];
     }
@@ -25,7 +26,7 @@ class DeviceScanner {
   }
 
   static Future<List<String>> scan(List<String> roots) {
-    return Isolate.run(() => _scanSync(roots));
+    return compute(_scanSync, roots);
   }
 
   static List<String> _scanSync(List<String> roots) {

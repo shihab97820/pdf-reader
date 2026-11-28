@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -12,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:two_dimensional_scrollables/two_dimensional_scrollables.dart';
 
 import '../app_controller.dart';
+import '../services/doc_source.dart';
 import '../services/doc_types.dart';
 import '../services/store.dart';
 import 'docx.dart';
@@ -289,7 +289,7 @@ class OfficeScreenState extends State<OfficeScreen> {
       );
       if (uri == null) return;
       AppController.instance.showMessage('PDF saved.');
-      if (uri.scheme == 'file' && File(uri.toFilePath()).existsSync()) {
+      if (!isWeb && uri.scheme == 'file' && DocSource.exists(uri.toFilePath())) {
         unawaited(AppController.instance.open(uri.toFilePath()));
       }
     } catch (_) {
@@ -309,7 +309,8 @@ class OfficeScreenState extends State<OfficeScreen> {
 
   Future<void> share() async {
     try {
-      await SharePlus.instance.share(ShareParams(files: [XFile(widget.path)], subject: name));
+      final file = isWeb ? XFile.fromData(await DocSource.read(widget.path), name: name) : XFile(widget.path);
+      await SharePlus.instance.share(ShareParams(files: [file], subject: name));
     } catch (_) {
       AppController.instance.showMessage('Could not share this file.');
     }
@@ -338,14 +339,14 @@ class OfficeScreenState extends State<OfficeScreen> {
               Store.instance.toggleFavorite(widget.path);
               setState(() {});
             case 'folder':
-              if (Platform.isWindows) Process.run('explorer.exe', ['/select,', widget.path]);
+              if (isWindows) showInExplorer(widget.path);
           }
         },
         itemBuilder: (c) => [
           const PopupMenuItem(value: 'pdf', child: Text('Save as PDF')),
           const PopupMenuItem(value: 'print', child: Text('Print')),
           if (!isDesktop) const PopupMenuItem(value: 'share', child: Text('Share')),
-          if (isDesktop) const PopupMenuItem(value: 'folder', child: Text('Show in folder')),
+          if (isWindows) const PopupMenuItem(value: 'folder', child: Text('Show in folder')),
           PopupMenuItem(value: 'star', child: Text(fav ? 'Remove star' : 'Star this file')),
         ],
       ),

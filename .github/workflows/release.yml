@@ -1,9 +1,8 @@
-name: Build
+name: Release
 
-# Runs on every push to "main" (and manually from the Actions tab).
+# Builds the Android APK and Windows ZIP/installer ONLY when started by hand
+# (Actions tab -> Release -> Run workflow, or `gh workflow run release.yml`).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

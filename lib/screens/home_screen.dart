@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,7 +75,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (dir == null) return;
       roots = [dir];
     }
-    if (Platform.isAndroid && !await PlatformBridge.hasAllFilesAccess()) {
+    if (isWeb) {
+      AppController.instance.showMessage('Scanning the device works in the phone and PC app, not in the browser preview.');
+      return;
+    }
+    if (isAndroid && !await PlatformBridge.hasAllFilesAccess()) {
       if (!mounted) return;
       final ok = await showDialog<bool>(
         context: context,
@@ -121,7 +123,10 @@ class _HomeScreenState extends State<HomeScreen> {
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
       );
-      final paths = [for (final f in files) if (f.path != null) f.path!];
+      final paths = <String>[
+        for (final f in files)
+          if (await pathOfPicked(f) case final String path) path,
+      ];
       if (paths.isEmpty || !mounted) return;
       await OrganizeScreen.open(context, paths);
     } catch (_) {
@@ -354,7 +359,26 @@ class _HomeScreenState extends State<HomeScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(msg, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                isWeb && section == HomeSection.recent
+                    ? 'Browser preview
+
+Open a PDF, Word, Excel or PowerPoint file from your computer, or try a sample.
+'
+                        'Files stay in your browser and are not uploaded.'
+                    : msg,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              if (isWeb && section == HomeSection.recent) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(onPressed: openSamplePdf, icon: const Icon(Icons.picture_as_pdf), label: const Text('Try a sample PDF')),
+              ],
+            ],
+          ),
         ),
       );
     }

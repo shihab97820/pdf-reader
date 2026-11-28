@@ -20,6 +20,7 @@ import '../editing/signature_pad.dart';
 import '../editing/text_render.dart';
 import '../services/store.dart';
 import '../services/bijoy.dart';
+import '../services/doc_source.dart';
 import '../widgets/grid_pages_layout.dart';
 import 'bijoy_screen.dart';
 import 'organize_screen.dart';
@@ -93,11 +94,7 @@ class ReaderScreenState extends State<ReaderScreen> {
     super.dispose();
   }
 
-  PdfDocumentRef _makeRef() => PdfDocumentRefFile(
-    widget.path,
-    passwordProvider: _askPassword,
-    key: PdfDocumentRefKey(widget.path, [_version]),
-  );
+  PdfDocumentRef _makeRef() => DocSource.ref(widget.path, version: _version, passwordProvider: _askPassword);
 
   /// Re-opens the file after it was changed on disk (e.g. after organizing pages).
   void reload() {
@@ -225,7 +222,7 @@ class ReaderScreenState extends State<ReaderScreen> {
 
   Future<void> printDoc() async {
     try {
-      final bytes = await File(widget.path).readAsBytes();
+      final bytes = await DocSource.read(widget.path);
       await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
     } catch (_) {
       AppController.instance.showMessage('Could not print this file.');
@@ -234,16 +231,15 @@ class ReaderScreenState extends State<ReaderScreen> {
 
   Future<void> share() async {
     try {
-      await SharePlus.instance.share(ShareParams(files: [XFile(widget.path)], subject: name));
+      final file = isWeb ? XFile.fromData(await DocSource.read(widget.path), name: name) : XFile(widget.path);
+      await SharePlus.instance.share(ShareParams(files: [file], subject: name));
     } catch (_) {
       AppController.instance.showMessage('Could not share this file.');
     }
   }
 
   Future<void> showInFolder() async {
-    if (Platform.isWindows) {
-      await Process.run('explorer.exe', ['/select,', widget.path]);
-    }
+    showInExplorer(widget.path);
   }
 
   /// Ctrl+S: there are no edits yet (editing comes in the next update), so this saves a copy.
@@ -253,7 +249,7 @@ class ReaderScreenState extends State<ReaderScreen> {
         dialogTitle: 'Save a copy',
         fileName: '${p.basenameWithoutExtension(widget.path)} (copy).pdf',
         mimeType: 'application/pdf',
-        bytes: await File(widget.path).readAsBytes(),
+        bytes: await DocSource.read(widget.path),
       );
       if (target == null) return;
       AppController.instance.showMessage('Copy saved.');
@@ -321,8 +317,7 @@ class ReaderScreenState extends State<ReaderScreen> {
   }
 
   void showInfo() {
-    final f = File(widget.path);
-    final size = f.existsSync() ? f.lengthSync() : 0;
+    final size = DocSource.length(widget.path);
     final mb = (size / (1024 * 1024)).toStringAsFixed(2);
     showDialog<void>(
       context: context,
@@ -569,6 +564,10 @@ class ReaderScreenState extends State<ReaderScreen> {
       if (asCopy) await saveCopy();
       return true;
     }
+    if (isWeb) {
+      AppController.instance.showMessage('Saving edits works in the Android and Windows app, not in the browser preview.');
+      return false;
+    }
     setState(() => _saving = true);
     try {
       final bytes = await writeAnnotations(widget.path, edit.annots.toList(), passwordProvider: () => _knownPassword);
@@ -584,7 +583,7 @@ class ReaderScreenState extends State<ReaderScreen> {
         AppController.instance.showMessage('Copy saved. The original file was not changed.');
         if (uri.scheme == 'file') {
           final path = uri.toFilePath();
-          if (File(path).existsSync()) unawaited(AppController.instance.open(path));
+          if (!isWeb && DocSource.exists(path)) unawaited(AppController.instance.open(path));
         }
         return true;
       }

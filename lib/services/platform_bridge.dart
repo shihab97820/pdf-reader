@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
+
+import 'platform_info.dart';
 
 /// Talks to the Android side (MainActivity.kt):
 ///  * files opened from other apps ("Open with"),
@@ -16,7 +17,7 @@ class PlatformBridge {
   static Stream<String> get incomingFiles => _incoming.stream;
 
   static void init() {
-    if (!Platform.isAndroid) return;
+    if (!isAndroid) return;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'openFile' && call.arguments is String) {
         _incoming.add(call.arguments as String);
@@ -27,7 +28,7 @@ class PlatformBridge {
 
   /// The file the app was launched with (null if launched normally).
   static Future<String?> initialFile() async {
-    if (!Platform.isAndroid) return null;
+    if (!isAndroid) return null;
     try {
       return await _channel.invokeMethod<String>('getInitialFile');
     } catch (_) {
@@ -39,7 +40,7 @@ class PlatformBridge {
   static void pushIncoming(String path) => _incoming.add(path);
 
   static Future<bool> hasAllFilesAccess() async {
-    if (!Platform.isAndroid) return true;
+    if (!isAndroid) return true;
     try {
       return await _channel.invokeMethod<bool>('hasAllFilesAccess') ?? false;
     } catch (_) {
@@ -48,7 +49,7 @@ class PlatformBridge {
   }
 
   static Future<void> requestAllFilesAccess() async {
-    if (!Platform.isAndroid) return;
+    if (!isAndroid) return;
     try {
       await _channel.invokeMethod('requestAllFilesAccess');
     } catch (_) {}

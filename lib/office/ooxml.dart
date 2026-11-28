@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
+
+import '../services/doc_source.dart';
 
 /// Reads an Office Open XML package (.docx / .xlsx / .pptx = a ZIP of XML files).
 class OoxmlPackage {
@@ -12,7 +13,7 @@ class OoxmlPackage {
   final Archive _archive;
 
   static Future<OoxmlPackage> open(String path) async {
-    final bytes = await File(path).readAsBytes();
+    final bytes = await DocSource.read(path);
     return OoxmlPackage._(ZipDecoder().decodeBytes(bytes));
   }
 

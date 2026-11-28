@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +15,7 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   final initialArg = args.isNotEmpty ? args.first : null;
 
-  if (Platform.isWindows) {
+  if (isWindows) {
     final primary = await SingleInstance.ensure(initialArg);
     if (!primary) exit(0);
   }
