@@ -583,7 +583,8 @@ class ReaderScreenState extends State<ReaderScreen> {
       if (looksLikeBijoy(oldText)) oldText = bijoyToUnicode(oldText);
       if (heights.isNotEmpty) {
         heights.sort();
-        sizePt = heights[heights.length ~/ 2] / 0.72;
+        // PDFium's character boxes span the font's full ascent..descent (about 0.92 x font size).
+        sizePt = heights[heights.length ~/ 2] / 0.92;
       }
     } catch (_) {}
     if (!mounted) return;
