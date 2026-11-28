@@ -9,7 +9,7 @@ keys/
 .packages
 .pub-cache/
 .pub/
-build/
+/build/
 dist/
 portable/
 .flutter-plugins
@@ -26,11 +26,11 @@ android/app/src/*
 android/app/src/main/*
 !android/app/src/main/AndroidManifest.xml
 !android/app/src/main/kotlin/
-windows/
-linux/
-macos/
-ios/
-web/
+/windows/
+/linux/
+/macos/
+/ios/
+/web/
 test/widget_test.dart
 
 # IDE
