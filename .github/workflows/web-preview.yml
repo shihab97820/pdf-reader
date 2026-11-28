@@ -27,7 +27,9 @@ jobs:
           cache: true
 
       - name: Generate web files
-        run: flutter create --platforms=web --org app.pdfreader --project-name pdf_reader .
+        run: |
+          flutter create --platforms=web --org app.pdfreader --project-name pdf_reader .
+          python3 tool/apply_icons.py
 
       - run: flutter pub get
 

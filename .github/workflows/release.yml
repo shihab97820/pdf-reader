@@ -31,7 +31,9 @@ jobs:
       - run: flutter --version
 
       - name: Generate platform files
-        run: flutter create --platforms=android --org app.pdfreader --project-name pdf_reader .
+        run: |
+          flutter create --platforms=android --org app.pdfreader --project-name pdf_reader .
+          python3 tool/apply_icons.py
 
       - name: Set up signing key
         env:
@@ -77,6 +79,7 @@ jobs:
         run: |
           flutter create --platforms=windows --org app.pdfreader --project-name pdf_reader .
           python tool/patch_windows.py
+          python tool/apply_icons.py
 
       - run: flutter pub get
 

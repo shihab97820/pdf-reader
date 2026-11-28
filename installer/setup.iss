@@ -49,6 +49,15 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExe}\SupportedTypes"; V
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExe}\SupportedTypes"; ValueType: string; ValueName: ".xlsx"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExe}\SupportedTypes"; ValueType: string; ValueName: ".pptx"; ValueData: ""
 
+; Registered application (lets Windows Settings > Default apps list PDF Reader)
+Root: HKA; Subkey: "Software\PDFReader\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\PDFReader\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Offline PDF and document reader"
+Root: HKA; Subkey: "Software\PDFReader\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\PDFReader\Capabilities\FileAssociations"; ValueType: string; ValueName: ".docx"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\PDFReader\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xlsx"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\PDFReader\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pptx"; ValueData: "{#ProgId}"
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: "Software\PDFReader\Capabilities"; Flags: uninsdeletevalue
+
 ; File type (ProgID)
 Root: HKA; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueName: ""; ValueData: "Document"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExe},0"

@@ -21,8 +21,11 @@ import 'xlsx.dart';
 
 /// Viewer for Word, Excel and PowerPoint files (view only).
 class OfficeScreen extends StatefulWidget {
-  const OfficeScreen({super.key, required this.path});
+  const OfficeScreen({super.key, required this.path, this.autoExportPdf = false});
   final String path;
+
+  /// Used by "Convert to PDF": show "Save as PDF" as soon as the file is loaded.
+  final bool autoExportPdf;
 
   @override
   State<OfficeScreen> createState() => OfficeScreenState();
@@ -99,6 +102,11 @@ class OfficeScreenState extends State<OfficeScreen> {
           'or in an older format (.doc / .xls / .ppt are not supported).';
     }
     if (mounted) setState(() => loading = false);
+    if (widget.autoExportPdf && error == null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) saveCopy();
+      });
+    }
   }
 
   // ------------------------------------------------------------------ actions

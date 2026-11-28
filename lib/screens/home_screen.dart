@@ -9,10 +9,12 @@ import '../services/doc_types.dart';
 import '../services/file_actions.dart';
 import '../services/platform_bridge.dart';
 import '../services/store.dart';
+import '../convert/convert_panel.dart';
+import '../services/default_app.dart';
 import 'bijoy_screen.dart';
 import 'organize_screen.dart';
 
-enum HomeSection { recent, starred, device }
+enum HomeSection { recent, starred, device, convert }
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -179,8 +181,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   autofocus: true,
                   decoration: const InputDecoration(hintText: 'Search by file name', border: InputBorder.none),
                 )
-              : const Text('PDF Reader'),
+              : Text(section == HomeSection.convert ? 'Convert' : 'PDF Reader'),
           actions: [
+            if (section != HomeSection.convert)
             IconButton(
               tooltip: searching ? 'Close search' : 'Search',
               icon: Icon(searching ? Icons.close : Icons.search),
@@ -192,25 +195,34 @@ class _HomeScreenState extends State<HomeScreen> {
             _moreMenu(),
           ],
         ),
-        body: Column(
-          children: [
-            _filterChips(),
-            if (section == HomeSection.device) _scanBar(),
-            Expanded(child: _list()),
-          ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: pickAndOpenFiles,
-          icon: const Icon(Icons.folder_open),
-          label: const Text('Open file'),
-        ),
+        body: section == HomeSection.convert
+            ? const ConvertPanel()
+            : Column(
+                children: [
+                  _filterChips(),
+                  if (section == HomeSection.device) _scanBar(),
+                  Expanded(child: _list()),
+                ],
+              ),
+        floatingActionButton: section == HomeSection.convert
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: pickAndOpenFiles,
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Open file'),
+              ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: section.index,
-          onDestinationSelected: (i) => setState(() => section = HomeSection.values[i]),
+          onDestinationSelected: (i) => setState(() {
+            section = HomeSection.values[i];
+            searching = false;
+            searchController.clear();
+          }),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.history), label: 'Recent'),
-            NavigationDestination(icon: Icon(Icons.star_border), selectedIcon: Icon(Icons.star), label: 'Starred'),
-            NavigationDestination(icon: Icon(Icons.phone_android), label: 'All documents'),
+            NavigationDestination(icon: Icon(Icons.history_rounded), label: 'Recent'),
+            NavigationDestination(icon: Icon(Icons.star_border_rounded), selectedIcon: Icon(Icons.star_rounded), label: 'Starred'),
+            NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: 'Files'),
+            NavigationDestination(icon: Icon(Icons.swap_horiz_rounded), label: 'Convert'),
           ],
         ),
       ),
@@ -237,11 +249,14 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationRailDestination(icon: Icon(Icons.history), label: Text('Recent')),
             NavigationRailDestination(icon: Icon(Icons.star_border), selectedIcon: Icon(Icons.star), label: Text('Starred')),
             NavigationRailDestination(icon: Icon(Icons.computer), label: Text('All documents')),
+            NavigationRailDestination(icon: Icon(Icons.swap_horiz_rounded), label: Text('Convert')),
           ],
         ),
         VerticalDivider(width: 1, color: scheme.outlineVariant),
         Expanded(
-          child: Column(
+          child: section == HomeSection.convert
+              ? const ConvertPanel()
+              : Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -283,6 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (v == 'clear') store.clearRecents();
         if (v == 'bijoy') BijoyScreen.open(context);
         if (v == 'merge') _merge();
+        if (v == 'default') setAsDefaultReader(context);
         if (v == 'about') {
           showAboutDialog(
             context: context,
@@ -295,6 +311,7 @@ class _HomeScreenState extends State<HomeScreen> {
         PopupMenuItem(value: 'merge', child: Text('Merge PDFs')),
         PopupMenuItem(value: 'bijoy', child: Text('Bijoy ↔ Unicode converter')),
         PopupMenuItem(value: 'clear', child: Text('Clear recent list')),
+        PopupMenuItem(value: 'default', child: Text('Set as default reader')),
         PopupMenuItem(value: 'about', child: Text('About')),
       ],
     );
@@ -355,6 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeSection.recent => 'No recent files yet.\nTap "Open file" to open a document.',
         HomeSection.starred => 'No starred files.\nTap the star next to a file to add it here.',
         HomeSection.device => 'Tap "Scan" to find all documents on this device.',
+        HomeSection.convert => '',
       };
       return Center(
         child: Padding(

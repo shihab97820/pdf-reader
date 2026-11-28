@@ -42,6 +42,26 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "hasAllFilesAccess" -> result.success(hasAllFilesAccess())
+                "defaultPdfApp" -> result.success(defaultPdfApp())
+                "openAppSettings" -> {
+                    try {
+                        val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        i.data = Uri.parse("package:" + (call.arguments as String))
+                        startActivity(i)
+                    } catch (e: Exception) {}
+                    result.success(null)
+                }
+                "viewWithSystem" -> {
+                    // Opens a test PDF through Android, so the system asks "Open with ... Just once / Always".
+                    try {
+                        val uri = Uri.parse("content://$packageName.docprovider/" + Uri.encode(call.arguments as String))
+                        val i = Intent(Intent.ACTION_VIEW)
+                        i.setDataAndType(uri, "application/pdf")
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(i)
+                    } catch (e: Exception) {}
+                    result.success(null)
+                }
                 "requestAllFilesAccess" -> {
                     requestAllFilesAccess()
                     result.success(null)
@@ -59,6 +79,21 @@ class MainActivity : FlutterActivity() {
             val path = copyToCache(uri)
             if (path != null) runOnUiThread { channel?.invokeMethod("openFile", path) }
         }.start()
+    }
+
+    /** Which app opens PDFs now: {isUs} or {label, package} of another default app, or empty when Android asks. */
+    private fun defaultPdfApp(): Map<String, Any?> {
+        val i = Intent(Intent.ACTION_VIEW)
+        i.setDataAndType(Uri.parse("content://$packageName.docprovider/test.pdf"), "application/pdf")
+        val info = packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) ?: return emptyMap()
+        val pkg = info.activityInfo?.packageName ?: return emptyMap()
+        if (pkg == packageName) return mapOf("isUs" to true)
+        // "android" (or a resolver/chooser) means no default is set yet.
+        if (pkg == "android" || info.activityInfo.name.contains("Resolver")) return emptyMap()
+        val label = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: Exception) { pkg }
+        return mapOf("label" to label, "package" to pkg)
     }
 
     private fun uriFromIntent(intent: Intent?): Uri? {
@@ -80,6 +115,11 @@ class MainActivity : FlutterActivity() {
     /** Returns a real file path for the received file (copies content:// files into the app cache). */
     private fun copyToCache(uri: Uri): String? {
         try {
+            // Our own test file: already in the cache, don't copy it onto itself.
+            if (uri.authority == "$packageName.docprovider") {
+                val own = File(File(cacheDir, "opened"), uri.lastPathSegment ?: "")
+                if (own.exists()) return own.absolutePath
+            }
             if (uri.scheme == "file") {
                 val p = uri.path
                 if (p != null && File(p).canRead()) return p

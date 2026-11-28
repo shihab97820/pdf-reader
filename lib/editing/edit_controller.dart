@@ -26,6 +26,20 @@ class EditController extends ChangeNotifier {
   Color markColor = const Color(0xFFFFEB3B);
   Color lineColor = const Color(0xFFD32F2F);
 
+  /// "Edit text" tool: the word the user tapped (page number + normalized box), waiting for "Edit".
+  (int, Rect)? wordSelection;
+
+  void selectWord(int page, Rect box) {
+    wordSelection = (page, box);
+    notifyListeners();
+  }
+
+  void clearWord() {
+    if (wordSelection == null) return;
+    wordSelection = null;
+    notifyListeners();
+  }
+
   Uint8List? signaturePng;
   ui.Image? signatureImage;
 
@@ -45,6 +59,7 @@ class EditController extends ChangeNotifier {
   void setTool(EditTool t) {
     tool = t;
     selected = null;
+    wordSelection = null;
     notifyListeners();
   }
 

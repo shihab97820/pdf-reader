@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../app_controller.dart';
 import 'annotation.dart';
 import 'edit_controller.dart';
 
@@ -16,6 +17,7 @@ class EditPageOverlay extends StatefulWidget {
     required this.onNote,
     required this.onTextBox,
     required this.onSignature,
+    required this.onWordTap,
   });
 
   final EditController edit;
@@ -23,6 +25,9 @@ class EditPageOverlay extends StatefulWidget {
   final PagePointCallback onNote;
   final PageRectCallback onTextBox;
   final PagePointCallback onSignature;
+
+  /// "Edit text" tool: a tap on the page (find the word under the finger).
+  final PagePointCallback onWordTap;
 
   @override
   State<EditPageOverlay> createState() => _EditPageOverlayState();
@@ -64,6 +69,10 @@ class _EditPageOverlayState extends State<EditPageOverlay> {
               if (sel != null && sel.page == pageNo && edit.tool == EditTool.select) {
                 children.addAll(_selectionHandles(sel, size));
               }
+              final word = edit.wordSelection;
+              if (word != null && word.$1 == pageNo && edit.tool == EditTool.text) {
+                children.addAll(_wordChip(word.$2, size));
+              }
             }
             return Stack(children: children);
           },
@@ -99,6 +108,7 @@ class _EditPageOverlayState extends State<EditPageOverlay> {
       case EditTool.text:
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => widget.onWordTap(widget.page, _norm(d.localPosition, size)),
           onPanStart: (d) => setState(() {
             _dragStart = _norm(d.localPosition, size);
             _dragRect = Rect.fromPoints(_dragStart!, _dragStart!);
@@ -110,7 +120,10 @@ class _EditPageOverlayState extends State<EditPageOverlay> {
               _dragRect = null;
               _dragStart = null;
             });
-            if (r != null && r.width > 0.01 && r.height > 0.005) widget.onTextBox(widget.page, r);
+            if (r != null && r.width > 0.01 && r.height > 0.005) {
+              edit.clearWord();
+              widget.onTextBox(widget.page, r);
+            }
           },
         );
       case EditTool.note:
@@ -137,6 +150,53 @@ class _EditPageOverlayState extends State<EditPageOverlay> {
           onTapUp: (d) => edit.select(edit.hitTest(pageNo, _norm(d.localPosition, size))),
         );
     }
+  }
+
+  /// Blue box around the tapped word with a small "Edit" button next to it.
+  List<Widget> _wordChip(Rect n, Size size) {
+    final r = Rect.fromLTRB(n.left * size.width, n.top * size.height, n.right * size.width, n.bottom * size.height).inflate(2);
+    final chipLeft = (r.right + 6 + 64 > size.width) ? (r.left - 70).clamp(0.0, size.width) : r.right + 6;
+    return [
+      Positioned.fromRect(
+        rect: r,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0x332196F3),
+              border: Border.all(color: Colors.blue, width: 1.5),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        left: chipLeft.toDouble(),
+        top: (r.center.dy - 15).clamp(0.0, size.height),
+        child: Material(
+          color: Colors.blue,
+          elevation: 3,
+          borderRadius: BorderRadius.circular(15),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: () {
+              edit.clearWord();
+              widget.onTextBox(widget.page, n);
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.edit, size: 14, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text('Edit', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   List<Widget> _selectionHandles(Annot a, Size size) {
@@ -287,7 +347,14 @@ class EditToolbar extends StatelessWidget {
                 _ToolButton(icon: Icons.format_strikethrough, label: 'Strike', onTap: () => onMark(AnnotType.strikeout)),
                 tool(EditTool.pen, Icons.draw_outlined, 'Pen'),
                 tool(EditTool.note, Icons.sticky_note_2_outlined, 'Note'),
-                tool(EditTool.text, Icons.text_fields, 'Edit text'),
+                tool(EditTool.text, Icons.text_fields, 'Edit text', onTap: () {
+                  if (edit.tool == EditTool.text) {
+                    edit.setTool(EditTool.select);
+                    return;
+                  }
+                  edit.setTool(EditTool.text);
+                  AppController.instance.showMessage('Tap a word to edit it, or drag a box over the text.');
+                }),
                 tool(EditTool.signature, Icons.gesture, 'Sign', onTap: onPickSignature),
                 tool(EditTool.eraser, Icons.auto_fix_normal, 'Erase'),
                 const _Sep(),

@@ -511,6 +511,59 @@ class ReaderScreenState extends State<ReaderScreen> {
     edit.select(a);
   }
 
+  /// "Edit text" tool: find the word under the tap and offer an "Edit" button beside it.
+  Future<void> selectWordAt(PdfPage pg, Offset at) async {
+    try {
+      final t = await pg.loadStructuredText(ensureLoaded: true);
+      final n = t.fullText.length < t.charRects.length ? t.fullText.length : t.charRects.length;
+      Rect norm(int i) => t.charRects[i].toRect(page: pg, scaledPageSize: const Size(1, 1));
+      bool isSpace(int i) => t.fullText[i].trim().isEmpty;
+      // The character under the finger, or the nearest one on the same line.
+      var hit = -1;
+      var best = double.infinity;
+      for (var i = 0; i < n; i++) {
+        if (isSpace(i)) continue;
+        final r = norm(i);
+        if (r.inflate(0.002).contains(at)) {
+          hit = i;
+          break;
+        }
+        if (at.dy >= r.top - 0.004 && at.dy <= r.bottom + 0.004) {
+          final dx = at.dx < r.left ? r.left - at.dx : (at.dx > r.right ? at.dx - r.right : 0.0);
+          if (dx < best && dx < 0.03) {
+            best = dx;
+            hit = i;
+          }
+        }
+      }
+      if (hit < 0) {
+        edit.clearWord();
+        AppController.instance.showMessage('No text here. Tap on a word, or drag a box over the text.');
+        return;
+      }
+      var s = hit, e = hit;
+      final line = norm(hit);
+      bool sameLine(int i) {
+        final r = norm(i);
+        return (r.center.dy - line.center.dy).abs() < line.height * 0.6;
+      }
+
+      while (s > 0 && !isSpace(s - 1) && sameLine(s - 1)) {
+        s--;
+      }
+      while (e < n - 1 && !isSpace(e + 1) && sameLine(e + 1)) {
+        e++;
+      }
+      var box = norm(s);
+      for (var i = s + 1; i <= e; i++) {
+        box = box.expandToInclude(norm(i));
+      }
+      edit.selectWord(pg.pageNumber, box.inflate(0.001));
+    } catch (_) {
+      AppController.instance.showMessage('Could not read the text on this page.');
+    }
+  }
+
   /// "Edit text": cover old text with white and put new text on top.
   Future<void> replaceText(PdfPage pg, Rect box) async {
     var oldText = '';
@@ -659,6 +712,7 @@ class ReaderScreenState extends State<ReaderScreen> {
             onNote: addNote,
             onTextBox: replaceText,
             onSignature: placeSignature,
+            onWordTap: selectWordAt,
           ),
         ],
         keyHandlerParams: const PdfViewerKeyHandlerParams(autofocus: true),
@@ -889,8 +943,6 @@ class ReaderScreenState extends State<ReaderScreen> {
         appBar: AppBar(
           title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
           actions: [
-            if (!edit.active)
-              IconButton(tooltip: 'Edit (highlight, draw, sign...)', icon: const Icon(Icons.edit), onPressed: startEditing),
             PopupMenuButton<String>(
               tooltip: 'More',
               onSelected: (v) {
@@ -949,25 +1001,23 @@ class ReaderScreenState extends State<ReaderScreen> {
         ),
         bottomNavigationBar: edit.active
             ? SafeArea(child: _editToolbar(compact: true))
-            : BottomAppBar(
-          height: 64,
-          padding: EdgeInsets.zero,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              IconButton(tooltip: 'Pages', icon: const Icon(Icons.grid_view), onPressed: _showThumbnailSheet),
-              TextButton(
-                onPressed: goToPageDialog,
-                child: Text(pageCount == 0 ? '…' : '$page / $pageCount', style: const TextStyle(fontSize: 16)),
+            : _MobileBottomBar(
+                children: [
+                  _BarAction(icon: Icons.grid_view_rounded, label: 'Pages', onTap: _showThumbnailSheet),
+                  _BarAction(
+                    icon: Icons.tag_rounded,
+                    label: pageCount == 0 ? 'Page' : '$page / $pageCount',
+                    onTap: goToPageDialog,
+                  ),
+                  _BarAction(icon: Icons.search_rounded, label: 'Search', onTap: openSearch),
+                  _BarAction(icon: Icons.edit_outlined, label: 'Edit', onTap: startEditing),
+                  _BarAction(
+                    icon: store.nightMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                    label: store.nightMode ? 'Day' : 'Night',
+                    onTap: () => store.setNightMode(!store.nightMode),
+                  ),
+                ],
               ),
-              IconButton(tooltip: 'Search', icon: const Icon(Icons.search), onPressed: openSearch),
-              IconButton(
-                tooltip: 'Night mode',
-                icon: Icon(store.nightMode ? Icons.light_mode : Icons.dark_mode),
-                onPressed: () => store.setNightMode(!store.nightMode),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -1106,6 +1156,56 @@ class ReaderScreenState extends State<ReaderScreen> {
         tooltip: 'View',
         icon: Icon(store.columns == 1 ? Icons.view_agenda_outlined : Icons.view_week_outlined),
         onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+    );
+  }
+}
+
+/// Slim bottom bar for the phone reader.
+class _MobileBottomBar extends StatelessWidget {
+  const _MobileBottomBar({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          height: 54,
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5), width: 0.5))),
+          child: Row(children: [for (final c in children) Expanded(child: c)]),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarAction extends StatelessWidget {
+  const _BarAction({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 21, color: scheme.onSurfaceVariant),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }
