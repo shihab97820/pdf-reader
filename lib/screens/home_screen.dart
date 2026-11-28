@@ -364,10 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Text(
                 isWeb && section == HomeSection.recent
-                    ? 'Browser preview
-
-Open a PDF, Word, Excel or PowerPoint file from your computer, or try a sample.
-'
+                    ? 'Browser preview\n\nOpen a PDF, Word, Excel or PowerPoint file from your computer, or try a sample.\n'
                         'Files stay in your browser and are not uploaded.'
                     : msg,
                 textAlign: TextAlign.center,
