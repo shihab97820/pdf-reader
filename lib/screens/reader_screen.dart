@@ -1018,7 +1018,6 @@ class ReaderScreenState extends State<ReaderScreen> {
                   ),
                 ],
               ),
-        ),
       ),
     );
   }

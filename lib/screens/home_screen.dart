@@ -61,6 +61,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       case HomeSection.device:
         items = store.deviceFiles.map((f) => _Item(f, null)).toList();
+      case HomeSection.convert:
+        items = [];
     }
     final q = searchController.text.trim().toLowerCase();
     return items.where((i) {
