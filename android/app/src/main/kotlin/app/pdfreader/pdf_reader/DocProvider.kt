@@ -37,6 +37,8 @@ class DocProvider : ContentProvider() {
         val n = (uri.lastPathSegment ?: "").lowercase()
         return when {
             n.endsWith(".pdf") -> "application/pdf"
+            n.endsWith(".jpg") || n.endsWith(".jpeg") -> "image/jpeg"
+            n.endsWith(".png") -> "image/png"
             else -> "application/octet-stream"
         }
     }

@@ -1,12 +1,14 @@
 package app.pdfreader.pdf_reader
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -62,6 +64,39 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {}
                     result.success(null)
                 }
+                "viewCached" -> {
+                    // Opens a file from the app cache ("opened" folder) with the phone's own viewer.
+                    try {
+                        val args = call.arguments as Map<*, *>
+                        val uri = Uri.parse("content://$packageName.docprovider/" + Uri.encode(args["name"] as String))
+                        val i = Intent(Intent.ACTION_VIEW)
+                        i.setDataAndType(uri, args["mime"] as String)
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(Intent.createChooser(i, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (e: Exception) {}
+                    result.success(null)
+                }
+                "saveToDownloads" -> {
+                    val args = call.arguments as Map<*, *>
+                    val name = args["name"] as String
+                    val mime = args["mime"] as String
+                    val bytes = args["bytes"] as ByteArray
+                    if (Build.VERSION.SDK_INT < 29 &&
+                        checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 1002)
+                        result.error("permission", "Storage permission needed", null)
+                    } else {
+                        Thread {
+                            try {
+                                val saved = saveToDownloads(name, mime, bytes)
+                                runOnUiThread { result.success(saved) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("save", e.message, null) }
+                            }
+                        }.start()
+                    }
+                }
                 "requestAllFilesAccess" -> {
                     requestAllFilesAccess()
                     result.success(null)
@@ -69,6 +104,41 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Writes a file into the phone's public Downloads folder. Returns its final name. */
+    private fun saveToDownloads(name: String, mime: String, bytes: ByteArray): Map<String, String> {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues()
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1)
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create the file")
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Could not write the file")
+            val done = ContentValues()
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            contentResolver.update(uri, done, null, null)
+            var finalName = name
+            contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) finalName = c.getString(0) ?: name
+            }
+            return mapOf("name" to finalName, "uri" to uri.toString())
+        }
+        @Suppress("DEPRECATION")
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        dir.mkdirs()
+        val base = name.substringBeforeLast('.'), ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
+        var f = File(dir, name)
+        var i = 1
+        while (f.exists()) {
+            f = File(dir, "$base ($i)$ext")
+            i++
+        }
+        f.writeBytes(bytes)
+        return mapOf("name" to f.name, "uri" to Uri.fromFile(f).toString())
     }
 
     override fun onNewIntent(intent: Intent) {

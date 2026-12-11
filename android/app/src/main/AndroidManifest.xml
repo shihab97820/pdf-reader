@@ -3,6 +3,8 @@
     <!-- Only used when you tap "Scan" in "All documents" (asked at that moment, never at start). -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Only on old phones (Android 9 and below), asked when saving to Downloads. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <application
         android:label="PDF Reader"

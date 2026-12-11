@@ -5,6 +5,7 @@ import 'office/office_screen.dart';
 import 'screens/reader_screen.dart';
 import 'services/doc_source.dart';
 import 'services/doc_types.dart';
+import 'services/downloads.dart';
 import 'services/platform_info.dart';
 
 export 'services/platform_info.dart' show isDesktop, isWeb, isAndroid, isWindows, showInExplorer;
@@ -42,6 +43,56 @@ class AppController extends ChangeNotifier {
     scaffoldMessengerKey.currentState
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Short "Saved to Downloads" message with Open and Share buttons.
+  void showSavedFiles(List<SavedFile> files) {
+    if (files.isEmpty) return;
+    final first = files.first;
+    final text = files.length == 1 ? 'Saved to Downloads: ${first.name}' : '${files.length} images saved to Downloads';
+    final messenger = scaffoldMessengerKey.currentState;
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          behavior: SnackBarBehavior.floating,
+          content: Row(
+            children: [
+              Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              if (Downloads.canOpen(first))
+                TextButton(
+                  onPressed: () {
+                    messenger.hideCurrentSnackBar();
+                    _openSaved(first);
+                  },
+                  child: const Text('Open'),
+                ),
+              TextButton(
+                onPressed: () async {
+                  messenger.hideCurrentSnackBar();
+                  try {
+                    await Downloads.share(files);
+                  } catch (_) {
+                    showMessage('Sharing is not available here.');
+                  }
+                },
+                child: const Text('Share'),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  Future<void> _openSaved(SavedFile f) async {
+    if (f.isPdf) {
+      final path = f.localPath ?? (f.bytes != null ? DocSource.addWebFile(f.name, f.bytes!) : null);
+      if (path != null) await open(path);
+      return;
+    }
+    await Downloads.openWithSystem(f);
   }
 
   Future<void> open(String path) async {

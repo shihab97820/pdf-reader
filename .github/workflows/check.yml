@@ -1,0 +1,52 @@
+name: Check build
+
+# Compiles Android, Windows and web without publishing anything (no release, no preview).
+# Start by hand: Actions -> Check build -> Run workflow (choose the branch).
+on:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: |
+          flutter create --platforms=android --org app.pdfreader --project-name pdf_reader .
+          python3 tool/apply_icons.py
+      - run: flutter pub get
+      - run: flutter build apk --release
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: |
+          flutter create --platforms=windows --org app.pdfreader --project-name pdf_reader .
+          python tool/patch_windows.py
+          python tool/apply_icons.py
+      - run: flutter pub get
+      - run: flutter build windows --release
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter create --platforms=web --org app.pdfreader --project-name pdf_reader .
+      - run: flutter pub get
+      - run: flutter build web --release

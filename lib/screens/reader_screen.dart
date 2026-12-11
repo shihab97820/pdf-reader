@@ -14,7 +14,9 @@ import '../app_controller.dart';
 import '../editing/annotation.dart';
 import '../editing/edit_controller.dart';
 import '../editing/edit_overlay.dart';
+import '../editing/page_export.dart';
 import '../editing/pdf_writer.dart';
+import '../services/downloads.dart';
 import '../editing/replace_text_dialog.dart';
 import '../editing/signature_pad.dart';
 import '../editing/text_render.dart';
@@ -48,6 +50,9 @@ class ReaderScreenState extends State<ReaderScreen> {
   int _version = 0;
   PdfTextSearcher? searcher;
   final edit = EditController();
+
+  /// Pages ticked in the thumbnail list (null = not selecting).
+  final pageSelection = ValueNotifier<Set<int>?>(null);
   String? _knownPassword;
   bool _usedKnownPassword = false;
   bool _saving = false;
@@ -87,6 +92,7 @@ class ReaderScreenState extends State<ReaderScreen> {
     store.removeListener(_changed);
     edit.removeListener(_editChanged);
     edit.dispose();
+    pageSelection.dispose();
     searcher?.removeListener(_changed);
     searcher?.dispose();
     searchController.dispose();
@@ -705,6 +711,25 @@ class ReaderScreenState extends State<ReaderScreen> {
         paging: single ? const PdfPaging() : null,
         backgroundColor: night ? const Color(0xFFBDBDBD) : const Color(0xFFE0E0E0),
         textSelectionParams: PdfTextSelectionParams(),
+        // PC right-click menu: add "Save this page".
+        customizeContextMenuItems: isDesktop
+            ? (params, items) {
+                items.add(ContextMenuButtonItem(
+                  label: 'Save this page',
+                  onPressed: () {
+                    params.dismissContextMenu();
+                    saveThisPage();
+                  },
+                ));
+                items.add(ContextMenuButtonItem(
+                  label: 'Select pages to save',
+                  onPressed: () {
+                    params.dismissContextMenu();
+                    selectPagesToSave();
+                  },
+                ));
+              }
+            : null,
         panEnabled: !(edit.active && edit.tool.usesDrag),
         pageOverlaysBuilder: (context, pageRect, pdfPage) => [
           EditPageOverlay(
@@ -796,55 +821,133 @@ class ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
-  Widget _thumbnails({required bool grid, VoidCallback? onPicked}) {
-    return PdfDocumentViewBuilder(
-      documentRef: docRef,
-      builder: (context, document) {
-        if (document == null) return const Center(child: CircularProgressIndicator());
-        Widget item(int index) {
-          final n = index + 1;
-          final selected = n == page;
-          return InkWell(
-            onTap: () {
-              goToPage(n);
-              onPicked?.call();
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: selected ? Theme.of(context).colorScheme.primary : Colors.black12,
-                          width: selected ? 3 : 1,
+  /// Page thumbnails. In "select" mode ([pageSelection] not null) a tap ticks pages instead of jumping.
+  Widget _thumbnails({required bool grid, VoidCallback? onPicked, VoidCallback? onBeforeSave}) {
+    return ValueListenableBuilder<Set<int>?>(
+      valueListenable: pageSelection,
+      builder: (context, selection, _) {
+        final scheme = Theme.of(context).colorScheme;
+        final selecting = selection != null;
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  selecting ? '${selection.length} selected' : 'Pages',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (!selecting)
+                TextButton.icon(
+                  onPressed: () => pageSelection.value = <int>{},
+                  icon: const Icon(Icons.checklist_rounded, size: 18),
+                  label: const Text('Select'),
+                )
+              else ...[
+                IconButton(
+                  tooltip: 'Select all',
+                  icon: const Icon(Icons.select_all, size: 20),
+                  onPressed: () => pageSelection.value = {for (var i = 1; i <= pageCount; i++) i},
+                ),
+                IconButton(
+                  tooltip: 'Save selected pages',
+                  icon: const Icon(Icons.file_download_outlined, size: 20),
+                  onPressed: selection.isEmpty
+                      ? null
+                      : () {
+                          final pages = selection.toList()..sort();
+                          pageSelection.value = null;
+                          onBeforeSave?.call();
+                          saveSelectedPages(pages);
+                        },
+                ),
+                IconButton(
+                  tooltip: 'Cancel',
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => pageSelection.value = null,
+                ),
+              ],
+            ],
+          ),
+        );
+
+        final body = PdfDocumentViewBuilder(
+          documentRef: docRef,
+          builder: (context, document) {
+            if (document == null) return const Center(child: CircularProgressIndicator());
+            Widget item(int index) {
+              final n = index + 1;
+              final current = n == page;
+              final ticked = selection?.contains(n) ?? false;
+              return InkWell(
+                onTap: () {
+                  if (selecting) {
+                    final next = {...selection};
+                    if (!next.remove(n)) next.add(n);
+                    pageSelection.value = next;
+                    return;
+                  }
+                  goToPage(n);
+                  onPicked?.call();
+                },
+                onLongPress: selecting ? null : () => pageSelection.value = {n},
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: ticked || (!selecting && current) ? scheme.primary : Colors.black12,
+                                    width: ticked || (!selecting && current) ? 3 : 1,
+                                  ),
+                                ),
+                                child: PdfPageView(document: document, pageNumber: n, maximumDpi: 72),
+                              ),
+                            ),
+                            if (selecting)
+                              Positioned(
+                                right: 4,
+                                top: 4,
+                                child: Icon(
+                                  ticked ? Icons.check_circle : Icons.radio_button_unchecked,
+                                  color: ticked ? scheme.primary : Colors.black45,
+                                  size: 22,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      child: PdfPageView(document: document, pageNumber: n, maximumDpi: 72),
-                    ),
+                      const SizedBox(height: 4),
+                      Text('$n', style: TextStyle(fontWeight: current ? FontWeight.bold : FontWeight.normal)),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text('$n', style: TextStyle(fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
-                ],
-              ),
-            ),
-          );
-        }
+                ),
+              );
+            }
 
-        if (grid) {
-          return GridView.builder(
-            padding: const EdgeInsets.all(8),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 140, childAspectRatio: 0.7),
-            itemCount: document.pages.length,
-            itemBuilder: (c, i) => item(i),
-          );
-        }
-        return ListView.builder(
-          itemExtent: 200,
-          itemCount: document.pages.length,
-          itemBuilder: (c, i) => item(i),
+            if (grid) {
+              return GridView.builder(
+                padding: const EdgeInsets.all(8),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 140, childAspectRatio: 0.7),
+                itemCount: document.pages.length,
+                itemBuilder: (c, i) => item(i),
+              );
+            }
+            return ListView.builder(
+              itemExtent: 200,
+              itemCount: document.pages.length,
+              itemBuilder: (c, i) => item(i),
+            );
+          },
         );
+        return Column(children: [header, const Divider(height: 1), Expanded(child: body)]);
       },
     );
   }
@@ -854,11 +957,131 @@ class ReaderScreenState extends State<ReaderScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (c) => SizedBox(
-        height: MediaQuery.of(c).size.height * 0.7,
-        child: _thumbnails(grid: true, onPicked: () => Navigator.pop(c)),
+      builder: (c) => ValueListenableBuilder<Set<int>?>(
+        valueListenable: pageSelection,
+        // Phone Back button: first leave "select" mode, then close the sheet.
+        builder: (c2, selection, child) => PopScope(
+          canPop: selection == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) pageSelection.value = null;
+          },
+          child: child!,
+        ),
+        child: SizedBox(
+          height: MediaQuery.of(c).size.height * 0.7,
+          child: _thumbnails(
+            grid: true,
+            onPicked: () => Navigator.pop(c),
+            onBeforeSave: () => Navigator.pop(c),
+          ),
+        ),
+      ),
+    ).whenComplete(() => pageSelection.value = null);
+  }
+
+  /// Phone menu: open the page list ready to tick pages.
+  void selectPagesToSave() {
+    if (isDesktop) {
+      setState(() => sidebarOpen = true);
+      pageSelection.value = <int>{};
+      return;
+    }
+    _showThumbnailSheet();
+    pageSelection.value = <int>{};
+  }
+
+  // ------------------------------------------------------------------ save pages
+
+  /// Asks how to save. Returns true for PDF, false for images, null if cancelled.
+  Future<bool?> _askPdfOrImage({required String title, required String pdfLabel, required String imageLabel}) {
+    return showDialog<bool>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text(title),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, true),
+            child: ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFD93025)),
+              title: Text(pdfLabel),
+              subtitle: const Text('Keeps the text sharp and selectable'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, false),
+            child: ListTile(
+              leading: const Icon(Icons.image_outlined, color: Color(0xFF00897B)),
+              title: Text(imageLabel),
+              subtitle: const Text('High-quality JPG picture'),
+            ),
+          ),
+          if (edit.dirty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 4, 24, 0),
+              child: Text('Unsaved edits are not included. Save your edits first to include them.', style: TextStyle(fontSize: 12)),
+            ),
+        ],
       ),
     );
+  }
+
+  /// "Save this page": saves the page on screen to Downloads.
+  Future<void> saveThisPage() async {
+    if (!controller.isReady || pageCount == 0) return;
+    final n = page;
+    final asPdf = await _askPdfOrImage(title: 'Save page $n', pdfLabel: 'Save as PDF', imageLabel: 'Save as Image (JPG)');
+    if (asPdf == null) return;
+    await _savePages([n], asPdf: asPdf);
+  }
+
+  Future<void> saveSelectedPages(List<int> pages) async {
+    if (pages.isEmpty) return;
+    if (pages.length == 1) {
+      final asPdf = await _askPdfOrImage(title: 'Save page ${pages.first}', pdfLabel: 'Save as PDF', imageLabel: 'Save as Image (JPG)');
+      if (asPdf != null) await _savePages(pages, asPdf: asPdf);
+      return;
+    }
+    final asPdf = await _askPdfOrImage(
+      title: 'Save ${pages.length} pages',
+      pdfLabel: 'One PDF file',
+      imageLabel: 'Separate images (JPG)',
+    );
+    if (asPdf == null) return;
+    await _savePages(pages, asPdf: asPdf);
+  }
+
+  static String _rangeLabel(List<int> pages) {
+    if (pages.length == 1) return 'page ${pages.first}';
+    final contiguous = pages.last - pages.first + 1 == pages.length;
+    return contiguous ? 'pages ${pages.first}-${pages.last}' : '${pages.length} pages';
+  }
+
+  Future<void> _savePages(List<int> pages, {required bool asPdf}) async {
+    if (!controller.isReady || _saving) return;
+    final base = p.basenameWithoutExtension(name);
+    setState(() => _saving = true);
+    try {
+      final doc = controller.document;
+      final saved = <SavedFile>[];
+      if (asPdf) {
+        final bytes = await pagesToPdf(doc, pages);
+        saved.add(await Downloads.save('$base - ${_rangeLabel(pages)}.pdf', 'application/pdf', bytes));
+      } else {
+        for (final n in pages) {
+          final bytes = await pageToJpg(doc.pages[n - 1]);
+          saved.add(await Downloads.save('$base - page $n.jpg', 'image/jpeg', bytes));
+        }
+      }
+      AppController.instance.showSavedFiles(saved);
+    } catch (e) {
+      AppController.instance.showMessage(
+        e is PlatformException && e.code == 'permission'
+            ? 'Please allow storage access, then try again.'
+            : 'Could not save. Please try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Widget _searchBar() {
@@ -960,6 +1183,10 @@ class ReaderScreenState extends State<ReaderScreen> {
                     showBijoyPageText();
                   case 'share':
                     share();
+                  case 'savepage':
+                    saveThisPage();
+                  case 'savepages':
+                    selectPagesToSave();
                   case 'print':
                     printDoc();
                   case 'star':
@@ -986,6 +1213,8 @@ class ReaderScreenState extends State<ReaderScreen> {
                 const PopupMenuItem(value: 'copyuni', child: Text('Copy selected as Unicode (Bijoy fix)')),
                 const PopupMenuItem(value: 'bijoy', child: Text('Fix Bijoy text on this page')),
                 const PopupMenuItem(value: 'share', child: Text('Share')),
+                const PopupMenuItem(value: 'savepage', child: Text('Save this page')),
+                const PopupMenuItem(value: 'savepages', child: Text('Select pages to save')),
                 const PopupMenuItem(value: 'print', child: Text('Print')),
                 PopupMenuItem(value: 'star', child: Text(fav ? 'Remove star' : 'Star this file')),
                 const PopupMenuItem(value: 'organize', child: Text('Organize pages')),
@@ -1076,6 +1305,11 @@ class ReaderScreenState extends State<ReaderScreen> {
                 const SizedBox(width: 4),
                 IconButton(tooltip: 'Search (Ctrl+F)', icon: const Icon(Icons.search), onPressed: openSearch),
                 IconButton(tooltip: 'Copy selected text', icon: const Icon(Icons.copy), onPressed: copySelectedText),
+                IconButton(
+                  tooltip: 'Save this page (PDF or JPG) to Downloads',
+                  icon: const Icon(Icons.file_download_outlined),
+                  onPressed: saveThisPage,
+                ),
                 IconButton(tooltip: 'Print (Ctrl+P)', icon: const Icon(Icons.print), onPressed: printDoc),
                 IconButton(tooltip: 'Save a copy (Ctrl+S)', icon: const Icon(Icons.save_alt), onPressed: saveCopy),
                 IconButton(
@@ -1089,6 +1323,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                     if (v == 'folder') showInFolder();
                     if (v == 'info') showInfo();
                     if (v == 'organize') organizePages();
+                    if (v == 'savepages') selectPagesToSave();
                     if (v == 'copyuni') copySelectedAsUnicode();
                     if (v == 'bijoy') showBijoyPageText();
                     if (v == 'converter') BijoyScreen.open(context);
@@ -1098,6 +1333,7 @@ class ReaderScreenState extends State<ReaderScreen> {
                     PopupMenuItem(value: 'copyuni', child: Text('Copy selected as Unicode (Bijoy fix)')),
                     PopupMenuItem(value: 'converter', child: Text('Bijoy ↔ Unicode converter')),
                     PopupMenuDivider(),
+                    PopupMenuItem(value: 'savepages', child: Text('Select pages to save')),
                     PopupMenuItem(value: 'organize', child: Text('Organize pages (rotate, delete, move, merge, extract)')),
                     PopupMenuItem(value: 'folder', child: Text('Show in folder')),
                     PopupMenuItem(value: 'info', child: Text('File info')),
