@@ -130,7 +130,8 @@ class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dir.mkdirs()
-        val base = name.substringBeforeLast('.'), ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
+        val base = name.substringBeforeLast('.')
+        val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
         var f = File(dir, name)
         var i = 1
         while (f.exists()) {
