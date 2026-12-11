@@ -1,8 +1,10 @@
 name: Check build
 
 # Compiles Android, Windows and web without publishing anything (no release, no preview).
-# Start by hand: Actions -> Check build -> Run workflow (choose the branch).
+# Runs on pushes to work branches (not "main"), or by hand.
 on:
+  push:
+    branches-ignore: [main]
   workflow_dispatch:
 
 jobs:
