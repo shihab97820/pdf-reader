@@ -829,46 +829,63 @@ class ReaderScreenState extends State<ReaderScreen> {
         final scheme = Theme.of(context).colorScheme;
         final selecting = selection != null;
         final header = Padding(
-          padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(10, 2, 2, 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Text(
-                  selecting ? '${selection.length} selected' : 'Pages',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                  overflow: TextOverflow.ellipsis,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      selecting
+                          ? (selection.isEmpty ? 'Tap pages to select' : '${selection.length} selected')
+                          : 'Pages',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (!selecting)
+                    TextButton.icon(
+                      onPressed: () => pageSelection.value = <int>{},
+                      icon: const Icon(Icons.checklist_rounded, size: 18),
+                      label: const Text('Select'),
+                    )
+                  else
+                    IconButton(
+                      tooltip: 'Cancel',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => pageSelection.value = null,
+                    ),
+                ],
               ),
-              if (!selecting)
-                TextButton.icon(
-                  onPressed: () => pageSelection.value = <int>{},
-                  icon: const Icon(Icons.checklist_rounded, size: 18),
-                  label: const Text('Select'),
-                )
-              else ...[
-                IconButton(
-                  tooltip: 'Select all',
-                  icon: const Icon(Icons.select_all, size: 20),
-                  onPressed: () => pageSelection.value = {for (var i = 1; i <= pageCount; i++) i},
+              if (selecting)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4, right: 6),
+                  child: Row(
+                    children: [
+                      TextButton(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () => pageSelection.value = {for (var i = 1; i <= pageCount; i++) i},
+                        child: const Text('All'),
+                      ),
+                      const Spacer(),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                        icon: const Icon(Icons.file_download_outlined, size: 18),
+                        label: const Text('Save'),
+                        onPressed: selection.isEmpty
+                            ? null
+                            : () {
+                                final pages = selection.toList()..sort();
+                                pageSelection.value = null;
+                                onBeforeSave?.call();
+                                saveSelectedPages(pages);
+                              },
+                      ),
+                    ],
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'Save selected pages',
-                  icon: const Icon(Icons.file_download_outlined, size: 20),
-                  onPressed: selection.isEmpty
-                      ? null
-                      : () {
-                          final pages = selection.toList()..sort();
-                          pageSelection.value = null;
-                          onBeforeSave?.call();
-                          saveSelectedPages(pages);
-                        },
-                ),
-                IconButton(
-                  tooltip: 'Cancel',
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: () => pageSelection.value = null,
-                ),
-              ],
             ],
           ),
         );
@@ -877,7 +894,38 @@ class ReaderScreenState extends State<ReaderScreen> {
           documentRef: docRef,
           builder: (context, document) {
             if (document == null) return const Center(child: CircularProgressIndicator());
-            Widget item(int index) {
+            // Each tile listens to the selection itself (the page list does not rebuild its tiles).
+            Widget item(int index) => ValueListenableBuilder<Set<int>?>(
+              valueListenable: pageSelection,
+              builder: (context, selection, _) => _thumbTile(document, index, selection, onPicked),
+            );
+            return _thumbList(document, grid, item);
+          },
+        );
+        return Column(children: [header, const Divider(height: 1), Expanded(child: body)]);
+      },
+    );
+  }
+
+  Widget _thumbList(PdfDocument document, bool grid, Widget Function(int) item) {
+    if (grid) {
+      return GridView.builder(
+        padding: const EdgeInsets.all(8),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 140, childAspectRatio: 0.7),
+        itemCount: document.pages.length,
+        itemBuilder: (c, i) => item(i),
+      );
+    }
+    return ListView.builder(
+      itemExtent: 200,
+      itemCount: document.pages.length,
+      itemBuilder: (c, i) => item(i),
+    );
+  }
+
+  Widget _thumbTile(PdfDocument document, int index, Set<int>? selection, VoidCallback? onPicked) {
+              final scheme = Theme.of(context).colorScheme;
+              final selecting = selection != null;
               final n = index + 1;
               final current = n == page;
               final ticked = selection?.contains(n) ?? false;
@@ -930,26 +978,6 @@ class ReaderScreenState extends State<ReaderScreen> {
                   ),
                 ),
               );
-            }
-
-            if (grid) {
-              return GridView.builder(
-                padding: const EdgeInsets.all(8),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 140, childAspectRatio: 0.7),
-                itemCount: document.pages.length,
-                itemBuilder: (c, i) => item(i),
-              );
-            }
-            return ListView.builder(
-              itemExtent: 200,
-              itemCount: document.pages.length,
-              itemBuilder: (c, i) => item(i),
-            );
-          },
-        );
-        return Column(children: [header, const Divider(height: 1), Expanded(child: body)]);
-      },
-    );
   }
 
   void _showThumbnailSheet() {

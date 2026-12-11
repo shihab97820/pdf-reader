@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show exit;
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -20,6 +21,9 @@ Future<void> main(List<String> args) async {
     final primary = await SingleInstance.ensure(initialArg);
     if (!primary) exit(0);
   }
+
+  // Browser preview: let the app show its own right-click menu instead of the browser's.
+  if (isWeb) await BrowserContextMenu.disableContextMenu();
 
   await pdfrxFlutterInitialize();
   await Store.instance.init();
