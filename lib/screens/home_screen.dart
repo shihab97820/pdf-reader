@@ -12,6 +12,7 @@ import '../services/store.dart';
 import '../convert/convert_panel.dart';
 import '../services/default_app.dart';
 import 'bijoy_screen.dart';
+import 'settings_screen.dart';
 import 'organize_screen.dart';
 
 enum HomeSection { recent, starred, device, convert }
@@ -301,6 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (v == 'bijoy') BijoyScreen.open(context);
         if (v == 'merge') _merge();
         if (v == 'default') setAsDefaultReader(context);
+        if (v == 'settings') SettingsScreen.open(context);
         if (v == 'about') {
           showAboutDialog(
             context: context,
@@ -314,6 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
         PopupMenuItem(value: 'bijoy', child: Text('Bijoy ↔ Unicode converter')),
         PopupMenuItem(value: 'clear', child: Text('Clear recent list')),
         PopupMenuItem(value: 'default', child: Text('Set as default reader')),
+        PopupMenuItem(value: 'settings', child: Text('Settings')),
         PopupMenuItem(value: 'about', child: Text('About')),
       ],
     );

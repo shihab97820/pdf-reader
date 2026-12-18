@@ -39,6 +39,7 @@ class DocProvider : ContentProvider() {
             n.endsWith(".pdf") -> "application/pdf"
             n.endsWith(".jpg") || n.endsWith(".jpeg") -> "image/jpeg"
             n.endsWith(".png") -> "image/png"
+            n.endsWith(".apk") -> "application/vnd.android.package-archive"
             else -> "application/octet-stream"
         }
     }

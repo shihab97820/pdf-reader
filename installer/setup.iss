@@ -73,3 +73,5 @@ Root: HKA; Subkey: "Software\Classes\.pptx\OpenWithProgids"; ValueType: string; 
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "Start PDF Reader"; Flags: nowait postinstall skipifsilent
+; In-app update (silent install): start the app again afterwards.
+Filename: "{app}\{#MyAppExe}"; Flags: nowait; Check: WizardSilent

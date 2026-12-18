@@ -37,3 +37,6 @@ test/widget_test.dart
 .idea/
 .vscode/
 *.iml
+
+# Downloaded app builds (kept only on this PC)
+/Apps/

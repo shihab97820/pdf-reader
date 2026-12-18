@@ -76,6 +76,31 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {}
                     result.success(null)
                 }
+                "installApk" -> {
+                    // Opens Android's installer for a downloaded update (kept in the cache "opened" folder).
+                    if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                        result.success("needPermission")
+                    } else {
+                        try {
+                            val uri = Uri.parse("content://$packageName.docprovider/" + Uri.encode(call.arguments as String))
+                            val i = Intent(Intent.ACTION_VIEW)
+                            i.setDataAndType(uri, "application/vnd.android.package-archive")
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(i)
+                            result.success("ok")
+                        } catch (e: Exception) {
+                            result.success("error")
+                        }
+                    }
+                }
+                "openInstallSettings" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                        }
+                    } catch (e: Exception) {}
+                    result.success(null)
+                }
                 "saveToDownloads" -> {
                     val args = call.arguments as Map<*, *>
                     val name = args["name"] as String

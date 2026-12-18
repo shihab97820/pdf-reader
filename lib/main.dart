@@ -12,6 +12,7 @@ import 'screens/home_screen.dart';
 import 'services/platform_bridge.dart';
 import 'services/single_instance.dart';
 import 'services/store.dart';
+import 'services/updater.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,6 +63,10 @@ class _PdfReaderAppState extends State<PdfReaderApp> {
       if (initial != null && initial.isNotEmpty) {
         await AppController.instance.open(initial);
       }
+      // Look for a newer version on GitHub (silently skipped when offline).
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) unawaited(Updater.checkOnStartup(() => navigatorKey.currentContext ?? ctx));
     });
   }
 
