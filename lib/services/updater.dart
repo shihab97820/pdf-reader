@@ -68,7 +68,7 @@ class Updater {
 
       return ReleaseInfo(
         tag.replaceFirst(RegExp(r'^[vV]'), ''),
-        apkUrl: asset((n) => n.endsWith('.apk')),
+        apkUrl: asset((n) => n.contains('arm64') && n.endsWith('.apk')) ?? asset((n) => n.endsWith('.apk')),
         zipUrl: asset((n) => n.contains('portable') && n.endsWith('.zip')),
         setupUrl: asset((n) => n.contains('setup') && n.endsWith('.exe')),
       );

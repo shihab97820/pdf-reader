@@ -38,6 +38,7 @@ jobs:
         run: |
           flutter create --platforms=android --org app.pdfreader --project-name pdf_reader .
           python3 tool/apply_icons.py
+          python3 tool/patch_android_size.py
 
       - name: Set up signing key
         env:
@@ -55,12 +56,16 @@ jobs:
       - name: Build APK
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release --build-name=$APP_VERSION --build-number=${{ env.BUILD_NUMBER }} --dart-define=APP_VERSION=$APP_VERSION
+        # Release only, 64-bit ARM phones only (arm64-v8a), Dart code obfuscated.
+        run: >
+          flutter build apk --release --split-per-abi --target-platform android-arm64
+          --obfuscate --split-debug-info=build/debug-info
+          --build-name=$APP_VERSION --build-number=${{ env.BUILD_NUMBER }} --dart-define=APP_VERSION=$APP_VERSION
 
       - name: Check the APK is signed with the permanent key
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          FP=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          FP=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
           echo "APK certificate: $FP"
           if [ "$FP" != "$EXPECTED_CERT_SHA256" ]; then
             echo "::error::APK is not signed with the permanent key - it would not install over the old app."
@@ -69,7 +74,8 @@ jobs:
 
       - run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/PDF-Reader-Android.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/PDF-Reader-Android-arm64.apk
+          ls -l dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -101,7 +107,7 @@ jobs:
       - run: flutter pub get
 
       - name: Build Windows app
-        run: flutter build windows --release --build-name=${{ env.APP_VERSION }} --build-number=${{ env.BUILD_NUMBER }} --dart-define=APP_VERSION=${{ env.APP_VERSION }}
+        run: flutter build windows --release --obfuscate --split-debug-info=build/debug-info --build-name=${{ env.APP_VERSION }} --build-number=${{ env.BUILD_NUMBER }} --dart-define=APP_VERSION=${{ env.APP_VERSION }}
 
       - name: Make portable ZIP
         shell: pwsh
@@ -149,7 +155,7 @@ jobs:
           name: PDF Reader ${{ env.APP_VERSION }}
           body: |
             **Downloads**
-            - `PDF-Reader-Android.apk` – Android phone/tablet
+            - `PDF-Reader-Android-arm64.apk` – Android phone/tablet (64-bit ARM, arm64-v8a)
             - `PDF-Reader-Windows-Setup.exe` – Windows installer (Start menu icon + double-click to open files)
             - `PDF-Reader-Windows-Portable.zip` – Windows portable (unzip and run `pdf_reader.exe`, no install)
           files: out/*
