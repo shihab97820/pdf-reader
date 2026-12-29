@@ -26,6 +26,7 @@ import '../services/doc_source.dart';
 import '../widgets/grid_pages_layout.dart';
 import 'bijoy_screen.dart';
 import 'organize_screen.dart';
+import 'print_dialog.dart';
 
 /// Inverts colors for night reading.
 const _invertMatrix = <double>[
@@ -227,9 +228,9 @@ class ReaderScreenState extends State<ReaderScreen> {
   }
 
   Future<void> printDoc() async {
+    if (!controller.isReady) return;
     try {
-      final bytes = await DocSource.read(widget.path);
-      await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
+      await showPrintDialog(context, document: controller.document, name: name, currentPage: page);
     } catch (_) {
       AppController.instance.showMessage('Could not print this file.');
     }
