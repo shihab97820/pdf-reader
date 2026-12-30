@@ -96,6 +96,8 @@ class _PrintDialogState extends State<_PrintDialog> {
   bool _printAsImage = false;
   int _imageDpi = 300;
   double _margin = 18;
+  bool _morePapers = false;
+  String _marginName = 'No Margins';
 
   Uint8List? _previewPng;
   int get _pageCount => widget.document.pages.length;
@@ -641,8 +643,7 @@ class _PrintDialogState extends State<_PrintDialog> {
           ),
           const SizedBox(height: 10),
           Text(
-            '${_paper.name} • ${format.width > format.height ? 'Landscape' : 'Portrait'} • '
-            '${_grayscale ? 'Black & white' : 'Colour'}',
+            '${_paper.name} • ${format.width > format.height ? 'Landscape' : 'Portrait'}',
             style: const TextStyle(fontSize: 12, color: _grey),
             textAlign: TextAlign.center,
           ),
@@ -663,7 +664,7 @@ class _PrintDialogState extends State<_PrintDialog> {
       child: PopupMenuButton<T>(
         tooltip: '',
         position: PopupMenuPosition.under,
-        constraints: const BoxConstraints(minWidth: 360),
+        constraints: const BoxConstraints(minWidth: 360, maxWidth: 360, maxHeight: 440),
         onSelected: onSelected,
         itemBuilder: (_) => items,
         child: Container(
@@ -696,16 +697,64 @@ class _PrintDialogState extends State<_PrintDialog> {
     );
   }
 
-  PopupMenuItem<T> _item<T>(T value, String title, [String subtitle = '']) {
+  PopupMenuItem<T> _item<T>(T value, String title,
+      [String subtitle = '', IconData? icon, bool selected = false]) {
     return PopupMenuItem<T>(
       value: value,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 14, color: _ink)),
-          if (subtitle.isNotEmpty)
-            Text(subtitle, style: const TextStyle(fontSize: 11.5, color: _grey)),
+      padding: EdgeInsets.zero,
+      child: Container(
+        color: selected ? const Color(0xFFFFE699) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 30, color: _accent),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 14,
+                          color: _ink,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.normal)),
+                  if (subtitle.isNotEmpty)
+                    Text(subtitle, style: const TextStyle(fontSize: 11.5, color: _grey)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<double?> _askCustomMargin() async {
+    final controller = TextEditingController(
+        text: (_margin / 72 * 2.54).toStringAsFixed(2));
+    return showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Custom Margins'),
+        content: TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+              labelText: 'Margin on all sides (cm)',
+              border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(context, double.tryParse(controller.text)),
+            child: const Text('OK'),
+          ),
         ],
       ),
     );
@@ -804,7 +853,7 @@ class _PrintDialogState extends State<_PrintDialog> {
             PopupMenuButton<Printer>(
               tooltip: '',
               position: PopupMenuPosition.under,
-              constraints: const BoxConstraints(minWidth: 360),
+              constraints: const BoxConstraints(minWidth: 360, maxWidth: 360, maxHeight: 440),
               onSelected: (p) {
                 setState(() => _printer = p);
                 _loadPapers(p);
@@ -914,16 +963,6 @@ class _PrintDialogState extends State<_PrintDialog> {
             ],
             (v) => setState(() => _sides = v),
           ),
-          _menuRow<bool>(
-            Icons.sort_outlined,
-            _collate ? 'Collated' : 'Uncollated',
-            _collate ? '1,2,3   1,2,3   1,2,3' : '1,1,1   2,2,2   3,3,3',
-            [
-              _item(true, 'Collated', '1,2,3   1,2,3   1,2,3'),
-              _item(false, 'Uncollated', '1,1,1   2,2,2   3,3,3'),
-            ],
-            (v) => setState(() => _collate = v),
-          ),
           _menuRow<_Orientation>(
             Icons.stay_current_portrait_outlined,
             switch (_orientation) {
@@ -939,35 +978,79 @@ class _PrintDialogState extends State<_PrintDialog> {
             ],
             (v) => setState(() => _orientation = v),
           ),
-          _menuRow<_PaperChoice>(
+          _menuRow<_PaperChoice?>(
             Icons.note_outlined,
             _paper.name,
             '${(_paper.format.width / 72 * 2.54).toStringAsFixed(1)} cm x '
                 '${(_paper.format.height / 72 * 2.54).toStringAsFixed(1)} cm',
             [
-              for (final p in _papers)
+              for (final p in (_morePapers ? _papers : _papers.take(8)))
                 _item(p, p.name,
-                    '${(p.format.width / 72 * 2.54).toStringAsFixed(1)} cm x ${(p.format.height / 72 * 2.54).toStringAsFixed(1)} cm'),
+                    '${(p.format.width / 72 * 2.54).toStringAsFixed(1)} cm x ${(p.format.height / 72 * 2.54).toStringAsFixed(1)} cm',
+                    Icons.note_outlined, p.name == _paper.name),
+              if (!_morePapers)
+                _item(null, 'More Paper Sizes...'),
             ],
-            (v) => setState(() => _paper = v),
+            (v) => setState(() {
+              if (v == null) {
+                _morePapers = true;
+              } else {
+                _paper = v;
+              }
+            }),
           ),
-          _menuRow<double>(
+          _menuRow<String>(
             Icons.border_outer_outlined,
-            switch (_margin) {
-              72.0 => 'Normal Margins',
-              36.0 => 'Narrow Margins',
-              54.0 => 'Moderate Margins',
-              _ => 'No Margins',
-            },
+            _marginName,
             'Left: ${(_margin / 72 * 2.54).toStringAsFixed(2)} cm   '
                 'Right: ${(_margin / 72 * 2.54).toStringAsFixed(2)} cm',
             [
-              _item(72.0, 'Normal Margins', 'Left: 2.54 cm   Right: 2.54 cm'),
-              _item(36.0, 'Narrow Margins', 'Left: 1.27 cm   Right: 1.27 cm'),
-              _item(54.0, 'Moderate Margins', 'Left: 1.91 cm   Right: 1.91 cm'),
-              _item(18.0, 'No Margins', 'Use the whole sheet'),
+              _item('Normal Margins', 'Normal',
+                  'Top: 2.54 cm   Bottom: 2.54 cm\nLeft: 2.54 cm   Right: 2.54 cm',
+                  Icons.border_outer_outlined, _marginName == 'Normal Margins'),
+              _item('Narrow Margins', 'Narrow',
+                  'Top: 1.27 cm   Bottom: 1.27 cm\nLeft: 1.27 cm   Right: 1.27 cm',
+                  Icons.border_outer_outlined, _marginName == 'Narrow Margins'),
+              _item('Moderate Margins', 'Moderate',
+                  'Top: 2.54 cm   Bottom: 2.54 cm\nLeft: 1.91 cm   Right: 1.91 cm',
+                  Icons.border_outer_outlined, _marginName == 'Moderate Margins'),
+              _item('Wide Margins', 'Wide',
+                  'Top: 2.54 cm   Bottom: 2.54 cm\nLeft: 5.08 cm   Right: 5.08 cm',
+                  Icons.border_outer_outlined, _marginName == 'Wide Margins'),
+              _item('Mirrored Margins', 'Mirrored',
+                  'Top: 2.54 cm   Bottom: 2.54 cm\nInside: 3.18 cm   Outside: 2.54 cm',
+                  Icons.border_outer_outlined, _marginName == 'Mirrored Margins'),
+              _item('Office 2003 Default', 'Office 2003 Default',
+                  'Top: 2.54 cm   Bottom: 2.54 cm\nLeft: 3.18 cm   Right: 3.18 cm',
+                  Icons.border_outer_outlined, _marginName == 'Office 2003 Default'),
+              _item('No Margins', 'No Margins', 'Use the whole sheet',
+                  Icons.border_outer_outlined, _marginName == 'No Margins'),
+              _item('Custom Margins...', 'Custom Margins...'),
             ],
-            (v) => setState(() => _margin = v),
+            (v) async {
+              if (v == 'Custom Margins...') {
+                final cm = await _askCustomMargin();
+                if (cm != null) {
+                  setState(() {
+                    _margin = cm / 2.54 * 72;
+                    _marginName = 'Custom Margins';
+                  });
+                }
+                return;
+              }
+              setState(() {
+                _marginName = v;
+                _margin = switch (v) {
+                  'Normal Margins' => 72.0,
+                  'Narrow Margins' => 36.0,
+                  'Moderate Margins' => 54.0,
+                  'Wide Margins' => 144.0,
+                  'Mirrored Margins' => 90.0,
+                  'Office 2003 Default' => 90.0,
+                  _ => 18.0,
+                };
+              });
+            },
           ),
           _menuRow<int>(
             Icons.grid_view_outlined,
