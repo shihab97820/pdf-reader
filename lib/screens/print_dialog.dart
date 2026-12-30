@@ -510,89 +510,91 @@ class _PrintDialogState extends State<_PrintDialog> {
 
   // ------------------------------------------------------------------- UI
 
+  static const _ink = Color(0xFF262626);
+  static const _grey = Color(0xFF595959);
+  static const _line = Color(0xFFD6D6D6);
+  static const _accent = Color(0xFF2B579A);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final size = MediaQuery.of(context).size;
     final wide = size.width > 760;
-    return Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 980, maxHeight: size.height - 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-              child: Row(
-                children: [
-                  const Icon(Icons.print),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text('Print — ${widget.name}',
-                        style: theme.textTheme.titleMedium, overflow: TextOverflow.ellipsis),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: _printing ? null : () => Navigator.pop(context, false),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(flex: 4, child: _preview(theme)),
-                        const VerticalDivider(width: 1),
-                        Expanded(flex: 6, child: _settings(theme)),
-                      ],
-                    )
-                  : SingleChildScrollView(
-                      child: Column(children: [_preview(theme), _settings(theme, shrink: true)]),
+    final light = ThemeData(
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(seedColor: _accent, brightness: Brightness.light),
+      useMaterial3: true,
+    );
+    return Theme(
+      data: light,
+      child: Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 1040, maxHeight: size.height - 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 12, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Print',
+                          style: const TextStyle(
+                              fontSize: 22, fontWeight: FontWeight.w300, color: _ink)),
                     ),
-            ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 16, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _status ?? '$_sheetCount sheet(s) • $_pageCount page(s) in file',
-                      style: theme.textTheme.bodySmall,
+                    IconButton(
+                      icon: const Icon(Icons.close, color: _grey),
+                      onPressed: _printing ? null : () => Navigator.pop(context, false),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: _printing ? null : () => Navigator.pop(context, false),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: _printing ? null : _print,
-                    icon: _printing
-                        ? const SizedBox(
-                            width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.print),
-                    label: const Text('Print'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              Flexible(
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(width: 400, child: _settings()),
+                          const VerticalDivider(width: 1, color: _line),
+                          Expanded(child: _preview()),
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        child: Column(children: [_settings(shrink: true), _preview()]),
+                      ),
+              ),
+              const Divider(height: 1, color: _line),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _status ?? '$_sheetCount sheet(s) • $_pageCount page(s) in file',
+                        style: const TextStyle(fontSize: 12, color: _grey),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _printing ? null : () => Navigator.pop(context, false),
+                      child: const Text('Cancel'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _preview(ThemeData theme) {
+  Widget _preview() {
     final format = _format;
     final (cols, rows) = _grid;
     return Container(
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      padding: const EdgeInsets.all(16),
+      color: const Color(0xFFF3F3F3),
+      padding: const EdgeInsets.all(20),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -602,8 +604,8 @@ class _PrintDialogState extends State<_PrintDialog> {
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  border: Border.all(color: theme.colorScheme.outline),
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
+                  border: Border.all(color: _line),
+                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10)],
                 ),
                 padding: const EdgeInsets.all(10),
                 child: GridView.count(
@@ -618,7 +620,7 @@ class _PrintDialogState extends State<_PrintDialog> {
                             ? BoxDecoration(border: Border.all(color: Colors.grey))
                             : null,
                         child: _previewPng == null
-                            ? const Center(child: Icon(Icons.description_outlined))
+                            ? const Center(child: Icon(Icons.description_outlined, color: _grey))
                             : ColorFiltered(
                                 colorFilter: _grayscale
                                     ? const ColorFilter.matrix([
@@ -640,7 +642,7 @@ class _PrintDialogState extends State<_PrintDialog> {
           Text(
             '${_paper.name} • ${format.width > format.height ? 'Landscape' : 'Portrait'} • '
             '${_grayscale ? 'Black & white' : 'Colour'}',
-            style: theme.textTheme.bodySmall,
+            style: const TextStyle(fontSize: 12, color: _grey),
             textAlign: TextAlign.center,
           ),
         ],
@@ -648,322 +650,432 @@ class _PrintDialogState extends State<_PrintDialog> {
     );
   }
 
-  Widget _section(ThemeData theme, String title, List<Widget> children) {
+  Widget _row(IconData icon, String title, String subtitle, Widget control) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
-          ...children,
-        ],
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: _line),
+          borderRadius: BorderRadius.circular(4),
+          color: Colors.white,
+        ),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(icon, size: 30, color: _accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
+                  Text(subtitle, style: const TextStyle(fontSize: 11.5, color: _grey)),
+                  const SizedBox(height: 4),
+                  control,
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _settings(ThemeData theme, {bool shrink = false}) {
+  Widget _drop<T>(T value, List<DropdownMenuItem<T>> items, ValueChanged<T?> onChanged) {
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<T>(
+        value: value,
+        isExpanded: true,
+        isDense: true,
+        style: const TextStyle(fontSize: 13.5, color: _ink),
+        items: items,
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Widget _settings({bool shrink = false}) {
     final body = Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _section(theme, 'Printer', [
-            if (_loadingPrinters)
-              const LinearProgressIndicator()
-            else if (_printers.isEmpty)
-              const Text('No printer found — the system print window will open instead.')
-            else
-              DropdownButtonFormField<Printer>(
-                initialValue: _printer,
-                isExpanded: true,
-                decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                items: [
-                  for (final p in _printers)
-                    DropdownMenuItem(
-                      value: p,
-                      child: Text(
-                        '${p.name}${p.isDefault ? ' (default)' : ''}${p.isAvailable ? '' : ' — offline'}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 92,
+                height: 76,
+                child: OutlinedButton(
+                  onPressed: _printing ? null : _print,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _ink,
+                    side: const BorderSide(color: _line),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _printing
+                          ? const SizedBox(
+                              width: 26, height: 26,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.print, size: 30, color: _accent),
+                      const SizedBox(height: 4),
+                      const Text('Print', style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Copies:',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 64,
+                          child: TextFormField(
+                            key: ValueKey(_copies),
+                            initialValue: '$_copies',
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            decoration: const InputDecoration(
+                                border: OutlineInputBorder(), isDense: true),
+                            onChanged: (v) {
+                              final n = int.tryParse(v);
+                              if (n != null && n >= 1 && n <= 999) setState(() => _copies = n);
+                            },
+                          ),
+                        ),
+                        Column(
+                          children: [
+                            InkWell(
+                              onTap: _copies < 999 ? () => setState(() => _copies++) : null,
+                              child: const Icon(Icons.arrow_drop_up, size: 20, color: _grey),
+                            ),
+                            InkWell(
+                              onTap: _copies > 1 ? () => setState(() => _copies--) : null,
+                              child: const Icon(Icons.arrow_drop_down, size: 20, color: _grey),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text('Printer',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _ink)),
+          const SizedBox(height: 6),
+          if (_loadingPrinters)
+            const LinearProgressIndicator()
+          else if (_printers.isEmpty)
+            const Text('No printer found — the system print window will open instead.',
+                style: TextStyle(fontSize: 12.5, color: _grey))
+          else
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: _line),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.print_outlined, size: 28, color: _accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _drop<Printer>(
+                          _printer!,
+                          [
+                            for (final p in _printers)
+                              DropdownMenuItem(
+                                value: p,
+                                child: Text(
+                                  '${p.name}${p.isDefault ? ' (default)' : ''}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          (p) {
+                            if (p == null) return;
+                            setState(() => _printer = p);
+                            _loadPapers(p);
+                          },
+                        ),
+                        Text(
+                          _printer!.isAvailable ? 'Ready' : 'Offline',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              color: _printer!.isAvailable
+                                  ? const Color(0xFF2E7D32)
+                                  : Colors.red),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-                onChanged: (p) {
-                  if (p == null) return;
-                  setState(() => _printer = p);
-                  _loadPapers(p);
-                },
               ),
-            if (_printer?.model != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(_printer!.model!, style: theme.textTheme.bodySmall),
-              ),
-          ]),
-          _section(theme, 'Copies', [
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.remove_circle_outline),
-                  onPressed: _copies > 1 ? () => setState(() => _copies--) : null,
-                ),
-                SizedBox(
-                  width: 64,
-                  child: TextFormField(
-                    key: ValueKey(_copies),
-                    initialValue: '$_copies',
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                    onChanged: (v) {
-                      final n = int.tryParse(v);
-                      if (n != null && n >= 1 && n <= 999) setState(() => _copies = n);
-                    },
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: _copies < 999 ? () => setState(() => _copies++) : null,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('Collate'),
-                    value: _collate,
-                    onChanged: (v) => setState(() => _collate = v ?? true),
-                  ),
-                ),
-              ],
             ),
-          ]),
-          _section(theme, 'Pages to print', [
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('All'),
-                  selected: _pagesMode == _PagesMode.all,
-                  onSelected: (_) => setState(() => _pagesMode = _PagesMode.all),
-                ),
-                ChoiceChip(
-                  label: Text('Current page (${widget.currentPage})'),
-                  selected: _pagesMode == _PagesMode.current,
-                  onSelected: (_) => setState(() => _pagesMode = _PagesMode.current),
-                ),
-                ChoiceChip(
-                  label: const Text('Pages'),
-                  selected: _pagesMode == _PagesMode.custom,
-                  onSelected: (_) => setState(() => _pagesMode = _PagesMode.custom),
-                ),
+          const SizedBox(height: 14),
+          const Text('Settings',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _ink)),
+          const SizedBox(height: 8),
+          _row(
+            Icons.description_outlined,
+            switch (_pagesMode) {
+              _PagesMode.all => 'Print All Pages',
+              _PagesMode.current => 'Print Current Page',
+              _PagesMode.custom => 'Custom Print',
+            },
+            switch (_pagesMode) {
+              _PagesMode.all => 'Print the entire document',
+              _PagesMode.current => 'Print page ${widget.currentPage} only',
+              _PagesMode.custom => 'Print the pages you type below',
+            },
+            _drop<_PagesMode>(
+              _pagesMode,
+              const [
+                DropdownMenuItem(value: _PagesMode.all, child: Text('Print All Pages')),
+                DropdownMenuItem(value: _PagesMode.current, child: Text('Print Current Page')),
+                DropdownMenuItem(value: _PagesMode.custom, child: Text('Custom Print')),
               ],
+              (v) => setState(() => _pagesMode = v ?? _PagesMode.all),
             ),
-            if (_pagesMode == _PagesMode.custom)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: TextField(
-                  controller: _rangeController,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                    hintText: 'e.g. 1-5, 8, 11-13',
-                    helperText: 'File has $_pageCount pages',
+          ),
+          if (_pagesMode == _PagesMode.custom)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  const Text('Pages:', style: TextStyle(fontSize: 13, color: _ink)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _rangeController,
+                      decoration: InputDecoration(
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        hintText: 'e.g. 1-5, 8, 11-13',
+                        helperText: 'File has $_pageCount pages',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                  onChanged: (_) => setState(() {}),
-                ),
+                ],
               ),
+            ),
+          _row(
+            Icons.filter_alt_outlined,
+            'Page Subset',
+            'All, odd or even pages in the range',
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<_Subset>(
-                    initialValue: _subset,
-                    decoration: const InputDecoration(
-                        labelText: 'Subset', border: OutlineInputBorder(), isDense: true),
-                    items: const [
+                  child: _drop<_Subset>(
+                    _subset,
+                    const [
                       DropdownMenuItem(value: _Subset.all, child: Text('All pages in range')),
                       DropdownMenuItem(value: _Subset.odd, child: Text('Odd pages only')),
                       DropdownMenuItem(value: _Subset.even, child: Text('Even pages only')),
                     ],
-                    onChanged: (v) => setState(() => _subset = v ?? _Subset.all),
+                    (v) => setState(() => _subset = v ?? _Subset.all),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('Reverse pages'),
-                    value: _reverse,
-                    onChanged: (v) => setState(() => _reverse = v ?? false),
-                  ),
+                Checkbox(
+                  value: _reverse,
+                  onChanged: (v) => setState(() => _reverse = v ?? false),
                 ),
+                const Text('Reverse', style: TextStyle(fontSize: 12.5, color: _ink)),
               ],
             ),
-          ]),
-          _section(theme, 'Page sizing & handling', [
-            Wrap(
-              spacing: 8,
+          ),
+          _row(
+            Icons.flip_outlined,
+            switch (_sides) {
+              _Sides.one => 'Print One Sided',
+              _Sides.bothLong => 'Print on Both Sides',
+              _Sides.bothShort => 'Print on Both Sides',
+            },
+            switch (_sides) {
+              _Sides.one => 'Only print on one side of the page',
+              _Sides.bothLong => 'Flip pages on long edge',
+              _Sides.bothShort => 'Flip pages on short edge',
+            },
+            _drop<_Sides>(
+              _sides,
+              const [
+                DropdownMenuItem(value: _Sides.one, child: Text('Print One Sided')),
+                DropdownMenuItem(
+                    value: _Sides.bothLong, child: Text('Both sides — flip on long edge')),
+                DropdownMenuItem(
+                    value: _Sides.bothShort, child: Text('Both sides — flip on short edge')),
+              ],
+              (v) => setState(() => _sides = v ?? _Sides.one),
+            ),
+          ),
+          _row(
+            Icons.sort_outlined,
+            _collate ? 'Collated' : 'Uncollated',
+            _collate ? '1,2,3   1,2,3   1,2,3' : '1,1,1   2,2,2   3,3,3',
+            _drop<bool>(
+              _collate,
+              const [
+                DropdownMenuItem(value: true, child: Text('Collated')),
+                DropdownMenuItem(value: false, child: Text('Uncollated')),
+              ],
+              (v) => setState(() => _collate = v ?? true),
+            ),
+          ),
+          _row(
+            Icons.stay_current_portrait_outlined,
+            switch (_orientation) {
+              _Orientation.auto => 'Auto Orientation',
+              _Orientation.portrait => 'Portrait Orientation',
+              _Orientation.landscape => 'Landscape Orientation',
+            },
+            'How the page sits on the sheet',
+            _drop<_Orientation>(
+              _orientation,
+              const [
+                DropdownMenuItem(value: _Orientation.auto, child: Text('Auto portrait/landscape')),
+                DropdownMenuItem(value: _Orientation.portrait, child: Text('Portrait Orientation')),
+                DropdownMenuItem(
+                    value: _Orientation.landscape, child: Text('Landscape Orientation')),
+              ],
+              (v) => setState(() => _orientation = v ?? _Orientation.auto),
+            ),
+          ),
+          _row(
+            Icons.note_outlined,
+            _paper.name,
+            '${(_paper.format.width / 72 * 2.54).toStringAsFixed(1)} cm x '
+                '${(_paper.format.height / 72 * 2.54).toStringAsFixed(1)} cm',
+            _drop<_PaperChoice>(
+              _paper,
+              [
+                for (final p in _papers)
+                  DropdownMenuItem(value: p, child: Text(p.name, overflow: TextOverflow.ellipsis)),
+              ],
+              (v) => setState(() => _paper = v ?? _paper),
+            ),
+          ),
+          _row(
+            Icons.fit_screen_outlined,
+            switch (_sizing) {
+              _Sizing.fit => 'Fit',
+              _Sizing.actual => 'Actual Size',
+              _Sizing.shrink => 'Shrink Oversized Pages',
+              _Sizing.custom => 'Custom Scale: ${_customScale.round()}%',
+            },
+            'Page sizing and handling',
+            Column(
               children: [
-                ChoiceChip(
-                  label: const Text('Fit'),
-                  selected: _sizing == _Sizing.fit,
-                  onSelected: (_) => setState(() => _sizing = _Sizing.fit),
+                _drop<_Sizing>(
+                  _sizing,
+                  const [
+                    DropdownMenuItem(value: _Sizing.fit, child: Text('Fit')),
+                    DropdownMenuItem(value: _Sizing.actual, child: Text('Actual Size')),
+                    DropdownMenuItem(value: _Sizing.shrink, child: Text('Shrink Oversized Pages')),
+                    DropdownMenuItem(value: _Sizing.custom, child: Text('Custom Scale')),
+                  ],
+                  (v) => setState(() => _sizing = v ?? _Sizing.fit),
                 ),
-                ChoiceChip(
-                  label: const Text('Actual size'),
-                  selected: _sizing == _Sizing.actual,
-                  onSelected: (_) => setState(() => _sizing = _Sizing.actual),
-                ),
-                ChoiceChip(
-                  label: const Text('Shrink oversized pages'),
-                  selected: _sizing == _Sizing.shrink,
-                  onSelected: (_) => setState(() => _sizing = _Sizing.shrink),
-                ),
-                ChoiceChip(
-                  label: const Text('Custom scale'),
-                  selected: _sizing == _Sizing.custom,
-                  onSelected: (_) => setState(() => _sizing = _Sizing.custom),
-                ),
+                if (_sizing == _Sizing.custom)
+                  Slider(
+                    value: _customScale,
+                    min: 10,
+                    max: 200,
+                    divisions: 190,
+                    label: '${_customScale.round()}%',
+                    onChanged: (v) => setState(() => _customScale = v),
+                  ),
               ],
             ),
-            if (_sizing == _Sizing.custom)
-              Row(
-                children: [
+          ),
+          _row(
+            Icons.palette_outlined,
+            _grayscale ? 'Black & White' : 'Colour',
+            _grayscale ? 'Print in grayscale' : 'Print in full colour',
+            _drop<bool>(
+              _grayscale,
+              const [
+                DropdownMenuItem(value: false, child: Text('Colour')),
+                DropdownMenuItem(value: true, child: Text('Black & White')),
+              ],
+              (v) => setState(() => _grayscale = v ?? false),
+            ),
+          ),
+          _row(
+            Icons.grid_view_outlined,
+            '$_perSheet Page${_perSheet == 1 ? '' : 's'} Per Sheet',
+            'Multiple pages on one sheet',
+            Row(
+              children: [
+                Expanded(
+                  child: _drop<int>(
+                    _perSheet,
+                    const [
+                      DropdownMenuItem(value: 1, child: Text('1 Page Per Sheet')),
+                      DropdownMenuItem(value: 2, child: Text('2 Pages Per Sheet')),
+                      DropdownMenuItem(value: 4, child: Text('4 Pages Per Sheet')),
+                      DropdownMenuItem(value: 6, child: Text('6 Pages Per Sheet')),
+                      DropdownMenuItem(value: 9, child: Text('9 Pages Per Sheet')),
+                      DropdownMenuItem(value: 16, child: Text('16 Pages Per Sheet')),
+                    ],
+                    (v) => setState(() => _perSheet = v ?? 1),
+                  ),
+                ),
+                Checkbox(
+                  value: _sheetBorder,
+                  onChanged:
+                      _perSheet > 1 ? (v) => setState(() => _sheetBorder = v ?? false) : null,
+                ),
+                const Text('Border', style: TextStyle(fontSize: 12.5, color: _ink)),
+              ],
+            ),
+          ),
+          _row(
+            Icons.image_outlined,
+            'Print as Image',
+            'Use when a page prints wrong or blank',
+            Row(
+              children: [
+                Checkbox(
+                  value: _printAsImage,
+                  onChanged: (v) => setState(() => _printAsImage = v ?? false),
+                ),
+                const Text('Print as image', style: TextStyle(fontSize: 13, color: _ink)),
+                if (_printAsImage) ...[
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Slider(
-                      value: _customScale,
-                      min: 10,
-                      max: 200,
-                      divisions: 190,
-                      label: '${_customScale.round()}%',
-                      onChanged: (v) => setState(() => _customScale = v),
+                    child: _drop<int>(
+                      _imageDpi,
+                      const [
+                        DropdownMenuItem(value: 150, child: Text('150 dpi')),
+                        DropdownMenuItem(value: 300, child: Text('300 dpi')),
+                        DropdownMenuItem(value: 600, child: Text('600 dpi')),
+                      ],
+                      (v) => setState(() => _imageDpi = v ?? 300),
                     ),
                   ),
-                  Text('${_customScale.round()}%'),
                 ],
-              ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<_Orientation>(
-                    initialValue: _orientation,
-                    decoration: const InputDecoration(
-                        labelText: 'Orientation', border: OutlineInputBorder(), isDense: true),
-                    items: const [
-                      DropdownMenuItem(value: _Orientation.auto, child: Text('Auto portrait/landscape')),
-                      DropdownMenuItem(value: _Orientation.portrait, child: Text('Portrait')),
-                      DropdownMenuItem(value: _Orientation.landscape, child: Text('Landscape')),
-                    ],
-                    onChanged: (v) => setState(() => _orientation = v ?? _Orientation.auto),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonFormField<_PaperChoice>(
-                    initialValue: _paper,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                        labelText: 'Paper size', border: OutlineInputBorder(), isDense: true),
-                    items: [
-                      for (final p in _papers)
-                        DropdownMenuItem(value: p, child: Text(p.name, overflow: TextOverflow.ellipsis)),
-                    ],
-                    onChanged: (v) => setState(() => _paper = v ?? _paper),
-                  ),
-                ),
               ],
             ),
-          ]),
-          _section(theme, 'Sides & colour', [
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<_Sides>(
-                    initialValue: _sides,
-                    decoration: const InputDecoration(
-                        labelText: 'Print on both sides', border: OutlineInputBorder(), isDense: true),
-                    items: const [
-                      DropdownMenuItem(value: _Sides.one, child: Text('One side only')),
-                      DropdownMenuItem(value: _Sides.bothLong, child: Text('Both sides — flip on long edge')),
-                      DropdownMenuItem(value: _Sides.bothShort, child: Text('Both sides — flip on short edge')),
-                    ],
-                    onChanged: (v) => setState(() => _sides = v ?? _Sides.one),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonFormField<bool>(
-                    initialValue: _grayscale,
-                    decoration: const InputDecoration(
-                        labelText: 'Colour', border: OutlineInputBorder(), isDense: true),
-                    items: const [
-                      DropdownMenuItem(value: false, child: Text('Colour')),
-                      DropdownMenuItem(value: true, child: Text('Black & white (grayscale)')),
-                    ],
-                    onChanged: (v) => setState(() => _grayscale = v ?? false),
-                  ),
-                ),
-              ],
-            ),
-          ]),
-          _section(theme, 'Multiple pages per sheet', [
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _perSheet,
-                    decoration: const InputDecoration(
-                        labelText: 'Pages per sheet', border: OutlineInputBorder(), isDense: true),
-                    items: const [
-                      DropdownMenuItem(value: 1, child: Text('1')),
-                      DropdownMenuItem(value: 2, child: Text('2')),
-                      DropdownMenuItem(value: 4, child: Text('4')),
-                      DropdownMenuItem(value: 6, child: Text('6')),
-                      DropdownMenuItem(value: 9, child: Text('9')),
-                      DropdownMenuItem(value: 16, child: Text('16')),
-                    ],
-                    onChanged: (v) => setState(() => _perSheet = v ?? 1),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('Print page border'),
-                    value: _sheetBorder,
-                    onChanged: _perSheet > 1
-                        ? (v) => setState(() => _sheetBorder = v ?? false)
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-          ]),
-          _section(theme, 'Advanced', [
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Print as image'),
-              subtitle: const Text('Use when a page prints wrong or blank'),
-              value: _printAsImage,
-              onChanged: (v) => setState(() => _printAsImage = v ?? false),
-            ),
-            if (_printAsImage)
-              DropdownButtonFormField<int>(
-                initialValue: _imageDpi,
-                decoration: const InputDecoration(
-                    labelText: 'Image quality', border: OutlineInputBorder(), isDense: true),
-                items: const [
-                  DropdownMenuItem(value: 150, child: Text('150 dpi — fast')),
-                  DropdownMenuItem(value: 300, child: Text('300 dpi — recommended')),
-                  DropdownMenuItem(value: 600, child: Text('600 dpi — best, slow')),
-                ],
-                onChanged: (v) => setState(() => _imageDpi = v ?? 300),
-              ),
-          ]),
+          ),
         ],
       ),
     );
