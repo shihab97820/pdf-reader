@@ -54,7 +54,7 @@ class Updater {
       req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       req.headers.set(HttpHeaders.userAgentHeader, 'pdf-reader-app');
       final res = await req.close().timeout(const Duration(seconds: 10));
-      if (res.statusCode != 200) return null;
+      if (res.statusCode != 200) return await _fetchLatestNoApi();
       final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
       final j = jsonDecode(body) as Map<String, dynamic>;
       final tag = (j['tag_name'] as String?) ?? '';
@@ -73,7 +73,40 @@ class Updater {
         setupUrl: asset((n) => n.contains('setup') && n.endsWith('.exe')),
       );
     } catch (_) {
-      return null; // offline or GitHub not reachable
+      return _fetchLatestNoApi();
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+
+  /// Fallback when the GitHub API is unreachable or rate-limited: read the
+  /// redirect of /releases/latest and build the known asset URLs.
+  static Future<ReleaseInfo?> _fetchLatestNoApi() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final req = await client
+          .getUrl(Uri.parse(
+              'https://github.com/shihab97820/pdf-reader/releases/latest'))
+          .timeout(const Duration(seconds: 8));
+      req.followRedirects = false;
+      req.headers.set(HttpHeaders.userAgentHeader, 'pdf-reader-app');
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      final location = res.headers.value(HttpHeaders.locationHeader) ?? '';
+      await res.drain<void>();
+      final match = RegExp(r'/tag/v?([0-9]+\.[0-9]+\.[0-9]+)').firstMatch(location);
+      if (match == null) return null;
+      final version = match.group(1)!;
+      const base =
+          'https://github.com/shihab97820/pdf-reader/releases/download';
+      return ReleaseInfo(
+        version,
+        apkUrl: '$base/v$version/PDF-Reader-Android-arm64.apk',
+        zipUrl: '$base/v$version/PDF-Reader-Windows-Portable.zip',
+        setupUrl: '$base/v$version/PDF-Reader-Windows-Setup.exe',
+      );
+    } catch (_) {
+      return null;
     } finally {
       client.close(force: true);
     }
