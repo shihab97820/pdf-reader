@@ -941,6 +941,13 @@ class _PrintDialogState extends State<_PrintDialog> {
                         () => _pagesMode = v.trim().isEmpty ? _PagesMode.all : _PagesMode.custom),
                   ),
                 ),
+                const SizedBox(width: 6),
+                Tooltip(
+                  message:
+                      'Type page numbers and/or page ranges separated by commas. For example, type 1, 3, 5-12',
+                  waitDuration: Duration.zero,
+                  child: Icon(Icons.info_outline, size: 18, color: _accent),
+                ),
               ],
             ),
           ),
