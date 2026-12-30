@@ -659,7 +659,7 @@ class _PrintDialogState extends State<_PrintDialog> {
     ValueChanged<T> onSelected,
   ) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 5),
       child: PopupMenuButton<T>(
         tooltip: '',
         position: PopupMenuPosition.under,
@@ -672,10 +672,10 @@ class _PrintDialogState extends State<_PrintDialog> {
             borderRadius: BorderRadius.circular(3),
             color: Colors.white,
           ),
-          padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
+          padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
           child: Row(
             children: [
-              Icon(icon, size: 32, color: _accent),
+              Icon(icon, size: 26, color: _accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -722,7 +722,7 @@ class _PrintDialogState extends State<_PrintDialog> {
             children: [
               SizedBox(
                 width: 92,
-                height: 82,
+                height: 68,
                 child: OutlinedButton(
                   onPressed: _printing ? null : _print,
                   style: OutlinedButton.styleFrom(
@@ -791,7 +791,7 @@ class _PrintDialogState extends State<_PrintDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           const Text('Printer',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _ink)),
           const SizedBox(height: 6),
@@ -820,7 +820,7 @@ class _PrintDialogState extends State<_PrintDialog> {
                   borderRadius: BorderRadius.circular(3),
                   color: Colors.white,
                 ),
-                padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
+                padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
                 child: Row(
                   children: [
                     const Icon(Icons.print_outlined, size: 32, color: _accent),
@@ -852,7 +852,7 @@ class _PrintDialogState extends State<_PrintDialog> {
                 ),
               ),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           const Text('Settings',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _ink)),
           const SizedBox(height: 8),
@@ -876,7 +876,7 @@ class _PrintDialogState extends State<_PrintDialog> {
             (v) => setState(() => _pagesMode = v),
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: 5),
             child: Row(
               children: [
                 const Text('Pages:', style: TextStyle(fontSize: 13, color: _ink)),
@@ -1009,85 +1009,6 @@ class _PrintDialogState extends State<_PrintDialog> {
               label: '${_customScale.round()}%',
               onChanged: (v) => setState(() => _customScale = v),
             ),
-          _menuRow<bool>(
-            Icons.palette_outlined,
-            _grayscale ? 'Black & White' : 'Colour',
-            _grayscale ? 'Print in grayscale' : 'Print in full colour',
-            [
-              _item(false, 'Colour', 'Print in full colour'),
-              _item(true, 'Black & White', 'Print in grayscale'),
-            ],
-            (v) => setState(() => _grayscale = v),
-          ),
-          _menuRow<_Subset>(
-            Icons.filter_alt_outlined,
-            switch (_subset) {
-              _Subset.all => 'All Pages in Range',
-              _Subset.odd => 'Odd Pages Only',
-              _Subset.even => 'Even Pages Only',
-            },
-            _reverse ? 'Reverse order' : 'Normal order',
-            [
-              _item(_Subset.all, 'All Pages in Range'),
-              _item(_Subset.odd, 'Odd Pages Only'),
-              _item(_Subset.even, 'Even Pages Only'),
-            ],
-            (v) => setState(() => _subset = v),
-          ),
-          Row(
-            children: [
-              Checkbox(
-                value: _reverse,
-                onChanged: (v) => setState(() => _reverse = v ?? false),
-              ),
-              const Text('Reverse pages', style: TextStyle(fontSize: 13, color: _ink)),
-              const SizedBox(width: 16),
-              Checkbox(
-                value: _sheetBorder,
-                onChanged:
-                    _perSheet > 1 ? (v) => setState(() => _sheetBorder = v ?? false) : null,
-              ),
-              const Text('Page border', style: TextStyle(fontSize: 13, color: _ink)),
-            ],
-          ),
-          Row(
-            children: [
-              Checkbox(
-                value: _printAsImage,
-                onChanged: (v) => setState(() => _printAsImage = v ?? false),
-              ),
-              const Text('Print as image', style: TextStyle(fontSize: 13, color: _ink)),
-              if (_printAsImage) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PopupMenuButton<int>(
-                    tooltip: '',
-                    onSelected: (v) => setState(() => _imageDpi = v),
-                    itemBuilder: (_) => [
-                      _item(150, '150 dpi'),
-                      _item(300, '300 dpi'),
-                      _item(600, '600 dpi'),
-                    ],
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: _line),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
-                      child: Row(
-                        children: [
-                          Expanded(
-                              child: Text('$_imageDpi dpi',
-                                  style: const TextStyle(fontSize: 13.5, color: _ink))),
-                          const Icon(Icons.arrow_drop_down, color: _grey),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
         ],
       ),
     );
